@@ -1,0 +1,20 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "twiggy",
+      "runtimeExecutable": "C:/Users/rohan/Downloads/IndiaAIChallenge/twiggy/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-I",
+        "-m",
+        "uvicorn",
+        "backend.app:app",
+        "--port",
+        "8124",
+        "--app-dir",
+        "C:/Users/rohan/Downloads/IndiaAIChallenge/twiggy"
+      ],
+      "port": 8124
+    }
+  ]
+}

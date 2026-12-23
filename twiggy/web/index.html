@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Twiggy Genie — AI Food Ordering</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Manrope:wght@200..800&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --bg-2: #F1F1F6;
+  --surf: #FFFFFF;
+  --surf-2: #F9F9F9;
+  --line: #E9E9EB;
+  --line-soft: #F1F1F6;
+  --ink: #282C3F;
+  --mut: #686B78;
+  --faint: #7E808C;
+  --saf: #FC8019; /* Swiggy Orange */
+  --saf-2: #E37014;
+  --saf-ink: #FFFFFF;
+  --tom: #E43B4F; /* Zomato Red */
+  --leaf: #60B246; /* Veg Green */
+  --ring: rgba(252, 128, 25, 0.15);
+  --sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --serif: "Fraunces", Georgia, serif;
+  --shadow: 0 1px 6px rgba(0,0,0,0.08);
+  --shadow-lg: 0 4px 16px rgba(0,0,0,0.12);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;background:var(--bg-2)}
+body{
+  color:var(--ink);
+  font:14px/1.5 var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit;cursor:pointer;border:none;background:none}
+input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--saf);outline-offset:2px}
+
+/* ---------- top bar ---------- */
+.top{
+  background:var(--surf);
+  height:80px;
+  display:flex;
+  align-items:center;
+  box-shadow:var(--shadow);
+  position:sticky;
+  top:0;
+  z-index:100;
+  padding:0 20px;
+}
+.top-inner{
+  max-width:1200px;
+  margin:0 auto;
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:20px;
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-family:var(--serif);
+  font-size:24px;
+  font-weight:800;
+  color:var(--saf);
+  text-decoration:none;
+}
+.brand .flame{animation:flick 3s ease-in-out infinite}
+@keyframes flick{50%{transform:scale(1.1) rotate(-5deg)}}
+
+.apifield{font-size:11px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:1px}
+#apiBase{
+  border:1px solid var(--line);
+  padding:6px 12px;
+  border-radius:6px;
+  font-size:12px;
+  width:200px;
+  background:var(--surf-2);
+}
+
+.me{margin-left:auto;display:flex;align-items:center;gap:15px}
+#who{font-weight:700;color:var(--ink)}
+#logout{color:var(--saf);font-weight:700;font-size:13px}
+#logout:hover{text-decoration:underline}
+
+/* ---------- auth ---------- */
+.auth-wrap{
+  min-height:calc(100vh - 80px);
+  display:grid;
+  place-items:center;
+  padding:40px 20px;
+  background:linear-gradient(135deg, #fff 0%, #fff5ed 100%);
+}
+.auth{
+  background:var(--surf);
+  border-radius:20px;
+  display:grid;
+  grid-template-columns:1.1fr 1fr;
+  max-width:1000px;
+  width:100%;
+  overflow:hidden;
+  box-shadow:var(--shadow-lg);
+}
+.auth-hero{
+  background:var(--saf);
+  color:var(--saf-ink);
+  padding:60px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+}
+.auth-hero .brand{color:white;font-size:32px;margin-bottom:20px}
+.auth-hero h1{font-family:var(--serif);font-size:42px;line-height:1.1;margin-bottom:20px}
+.auth-hero p{font-size:18px;opacity:0.9;margin-bottom:40px}
+.auth-hero em{font-style:italic;color:rgba(255,255,255,0.8)}
+
+.caps{list-style:none}
+.caps li{display:flex;gap:15px;margin-bottom:25px;align-items:flex-start}
+.caps b{display:block;font-size:16px;margin-bottom:2px}
+.caps .icon{
+  width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,0.2);flex:none;
+  display:grid;place-items:center;margin-top:2px;
+}
+
+.auth-forms{padding:60px}
+.atitle{font-size:28px;margin-bottom:8px}
+.asub{color:var(--mut);margin-bottom:30px}
+.apibase{margin-bottom:20px}
+.apibase label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--faint);margin-bottom:5px}
+.apibase input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px}
+
+form label{display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:var(--ink)}
+form input, form select{
+  width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:18px;
+  transition:border-color 0.2s;
+}
+form input:focus{border-color:var(--saf);outline:none}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+
+.primarybtn{
+  width:100%;background:var(--saf);color:white;padding:16px;border-radius:10px;
+  font-weight:800;font-size:16px;text-transform:uppercase;letter-spacing:1px;margin-top:10px;
+  box-shadow:0 4px 14px rgba(252, 128, 25, 0.4);
+}
+.primarybtn:hover{background:var(--saf-2)}
+
+.alt{margin-top:25px;text-align:center;color:var(--mut);font-size:13px}
+#loginBtn{color:var(--saf);font-weight:700;margin-left:5px}
+.err{color:var(--tom);font-weight:600;margin-top:15px;text-align:center;font-size:13px}
+
+/* ---------- app layout ---------- */
+.wrap{
+  max-width:1200px;margin:0 auto;padding:30px 20px;
+  display:grid;grid-template-columns:1fr 380px;gap:30px;
+  height:calc(100vh - 80px);
+}
+#chat{
+  background:var(--surf);border-radius:16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+#thread{flex:1;overflow-y:auto;padding:30px}
+.composer-wrap{padding:20px;border-top:1px solid var(--line-soft);background:var(--surf)}
+
+.form{display:flex;gap:12px;background:var(--bg-2);padding:8px;border-radius:12px}
+#msgInput{flex:1;background:none;border:none;padding:10px 15px;font-size:15px;outline:none}
+#sendBtn{
+  background:var(--saf);color:white;width:44px;height:44px;border-radius:10px;
+  display:grid;place-items:center;flex:none;
+}
+
+/* ---------- bubbles ---------- */
+.msg{margin-bottom:24px;display:flex;flex-direction:column}
+.msg.user{align-items:flex-end}
+.msg.ai{align-items:flex-start}
+
+.bubble{
+  max-width:85%;padding:14px 18px;border-radius:18px;font-size:15px;line-height:1.5;
+}
+.user .bubble{background:var(--saf);color:white;border-bottom-right-radius:4px}
+.ai .bubble{background:var(--bg-2);color:var(--ink);border-bottom-left-radius:4px}
+
+.msg .time{font-size:11px;color:var(--faint);margin-top:6px}
+
+/* ---------- empty state ---------- */
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.empty-icon{margin-bottom:20px;animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-10px)}}
+.empty h2{font-family:var(--serif);font-size:32px;margin-bottom:10px}
+.empty h2 em{color:var(--saf);font-style:italic}
+.empty p{color:var(--mut);font-size:16px;max-width:400px;margin-bottom:30px}
+
+.tries{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.try{
+  background:var(--surf);border:1px solid var(--line);padding:10px 18px;border-radius:99px;
+  font-size:13px;font-weight:600;color:var(--mut);transition:all 0.2s;
+}
+.try:hover{border-color:var(--saf);color:var(--saf);background:var(--ring)}
+
+/* ---------- receipt ---------- */
+.side{display:flex;flex-direction:column;gap:20px}
+.receipt{
+  background:var(--surf);border-radius:16px;box-shadow:var(--shadow);
+  padding:24px;display:flex;flex-direction:column;
+}
+.receipt h3{font-size:18px;margin-bottom:4px}
+.receipt .city{font-size:12px;color:var(--faint);text-transform:uppercase;letter-spacing:1px;margin-bottom:20px}
+
+.ritem{display:flex;justify-content:space-between;margin-bottom:12px;font-size:14px}
+.ritem .name{font-weight:600}
+.ritem .p{color:var(--faint)}
+
+.receipt-totals{border-top:1px dashed var(--line);padding-top:20px;margin-top:10px}
+.rrow{display:flex;justify-content:space-between;margin-bottom:8px;color:var(--mut)}
+.rrow.total{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft);color:var(--ink);font-weight:800;font-size:18px}
+
+.receipt .meta{
+  background:var(--bg-2);padding:12px;border-radius:10px;margin-top:20px;
+  display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);
+}
+
+.warn{
+  background:#FFF5F5;color:#E43B4F;padding:12px;border-radius:10px;margin-top:15px;
+  font-size:12px;font-weight:600;display:flex;gap:8px;border:1px solid #FFEBEB;
+}
+
+.primarybtn.small{margin-top:20px;padding:12px;font-size:14px}
+.rclear{margin-top:15px;color:var(--faint);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;align-self:center}
+
+/* ---------- order card ---------- */
+.order{
+  background:var(--surf);border-radius:16px;box-shadow:var(--shadow);
+  padding:24px;border-left:4px solid var(--leaf);
+}
+.order h3{margin-bottom:15px;display:flex;justify-content:space-between}
+.obar{height:6px;background:var(--bg-2);border-radius:3px;margin-bottom:20px;overflow:hidden}
+.obar i{display:block;height:100%;background:var(--leaf);transition:width 1s}
+
+.states{display:flex;justify-content:space-between;margin-bottom:25px}
+.st{font-size:10px;font-weight:800;text-transform:uppercase;color:var(--faint);text-align:center;flex:1}
+.st.now{color:var(--leaf)}
+.st.done{color:var(--mut)}
+.arw{color:var(--line);font-size:10px}
+
+.oline{display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px}
+.oline b{color:var(--faint);font-weight:400}
+.obuttons{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.otrack{background:var(--leaf);color:white;padding:10px;border-radius:8px;font-weight:700}
+.ocancel{background:var(--bg-2);color:var(--mut);padding:10px;border-radius:8px;font-weight:700}
+
+/* ---------- tools & chips ---------- */
+.call{
+  margin:10px 0;padding:12px;background:var(--bg-2);border-radius:12px;
+  font-size:13px;border-left:3px solid var(--saf);display:flex;gap:10px;align-items:center;
+}
+.call b{color:var(--saf)}
+
+.chips{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto;padding-bottom:5px}
+.chip{
+  background:var(--surf);border:1px solid var(--line);padding:6px 12px;border-radius:8px;
+  white-space:nowrap;font-size:12px;font-weight:600;color:var(--saf);
+}
+
+/* ---------- polished competition shell ---------- */
+.auth-wrap{
+  background:
+    radial-gradient(circle at 12% 18%, rgba(252,128,25,.13), transparent 24rem),
+    radial-gradient(circle at 88% 82%, rgba(96,178,70,.10), transparent 22rem),
+    linear-gradient(135deg,#fff 0%,#fff7ef 55%,#f2f7ef 100%);
+}
+.auth{max-width:1120px;border:1px solid rgba(40,44,63,.06);border-radius:24px;box-shadow:0 24px 70px rgba(40,44,63,.16);animation:authIn .7s cubic-bezier(.2,.8,.2,1) both}
+.auth-hero{position:relative;overflow:hidden;background:linear-gradient(145deg,#ff6f00 0%,#f97316 58%,#ea580c 100%)}
+.auth-hero:before,.auth-hero:after{content:"";position:absolute;border:1px solid rgba(255,255,255,.18);border-radius:50%;animation:orbit 12s linear infinite}
+.auth-hero:before{width:260px;height:260px;right:-130px;top:-100px}
+.auth-hero:after{width:180px;height:180px;left:-90px;bottom:-100px;animation-direction:reverse}
+.auth-hero>*{position:relative;z-index:1}
+.auth-hero h1{max-width:430px;font-size:48px}
+.auth-hero p{max-width:430px}
+.auth-hero .brand{margin-bottom:28px}
+.caps li{opacity:0;animation:riseIn .55s ease forwards}
+.caps li:nth-child(1){animation-delay:.25s}.caps li:nth-child(2){animation-delay:.38s}.caps li:nth-child(3){animation-delay:.51s}
+.caps .icon{width:28px;height:28px;background:#fff;color:#fc8019;box-shadow:0 8px 20px rgba(117,53,7,.18)}
+.caps .icon:before{content:"✓";font-weight:900}
+.auth-forms{padding:48px 54px;min-width:0}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;padding:5px;margin-bottom:28px;border-radius:12px;background:#f4f4f6}
+.auth-tab{padding:11px 12px;border-radius:9px;color:var(--mut);font-weight:800;font-size:13px;transition:.25s ease}
+.auth-tab.active{background:#fff;color:#20232f;box-shadow:0 4px 14px rgba(40,44,63,.10)}
+.atitle{font-size:32px;letter-spacing:-.6px}.asub{margin-bottom:24px}
+form label{font-size:12px}form input,form select{height:46px;margin-bottom:16px;border-radius:10px;transition:border .2s,box-shadow .2s,transform .2s}
+form input:focus,form select:focus{border-color:var(--saf);box-shadow:0 0 0 4px var(--ring);transform:translateY(-1px)}
+.custom-select{position:relative;margin-bottom:16px}.custom-select-trigger{height:46px;width:100%;margin:0;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;text-align:left;display:flex;align-items:center;justify-content:space-between;font-size:13px;transition:.18s}.custom-select-trigger:hover,.custom-select-trigger[aria-expanded="true"]{border-color:var(--saf);box-shadow:0 0 0 4px var(--ring)}.custom-select-trigger b{color:#98a2b3;font-size:16px}.custom-options{position:absolute;z-index:30;left:0;right:0;top:52px;background:#fff;border:1px solid #e7e9ed;border-radius:10px;padding:5px;box-shadow:0 16px 36px rgba(16,24,40,.16)}.custom-options button{width:100%;height:38px;border-radius:7px;padding:0 10px;text-align:left;font-size:13px}.custom-options button:hover,.custom-options button.selected{background:#fff5ec;color:#e87012;font-weight:800}
+.primarybtn{border-radius:12px;position:relative;overflow:hidden;transition:transform .2s,box-shadow .2s,background .2s}
+.primarybtn:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(252,128,25,.30)}
+.primarybtn:active{transform:translateY(0)}
+.alt{min-height:22px}.alt button{transition:opacity .2s}.alt button:hover{opacity:.72}
+.top{height:72px;border-bottom:1px solid rgba(40,44,63,.05)}
+.brand{letter-spacing:-.5px}.brand .flame{filter:drop-shadow(0 4px 8px rgba(252,128,25,.25))}
+.wrap{height:calc(100vh - 72px);padding:24px 20px;gap:24px;animation:riseIn .45s ease both}
+#chat,.receipt,.order{border:1px solid rgba(40,44,63,.05);box-shadow:0 10px 34px rgba(40,44,63,.08)}
+#chat{border-radius:18px}.receipt,.order{border-radius:18px}
+#thread{background:linear-gradient(180deg,#fff 0%,#fcfcfd 100%)}
+.bubble{animation:bubbleIn .32s cubic-bezier(.2,.8,.2,1) both}.ai .bubble{border:1px solid #eeeef1}.user .bubble{box-shadow:0 8px 18px rgba(252,128,25,.18)}
+.empty-icon{width:72px;height:72px;border-radius:22px;background:#fff4ea;display:grid;place-items:center;box-shadow:0 14px 34px rgba(252,128,25,.12)}
+.try{border-radius:10px;padding:10px 14px;transition:transform .18s,border-color .18s,box-shadow .18s}.try:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(40,44,63,.08)}
+.call{animation:riseIn .25s ease both}.chips{animation:riseIn .25s ease both}
+.receipt{animation:sideIn .45s ease both}.order{animation:sideIn .45s ease .08s both}
+
+@keyframes authIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes riseIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes bubbleIn{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes sideIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+
+@media (max-width: 900px) {
+  .wrap{grid-template-columns:1fr;height:auto;min-height:calc(100vh - 72px)}
+  .side{width:100%}.auth{grid-template-columns:1fr}.auth-hero{display:none}.auth-wrap{padding:18px}.auth-forms{padding:32px 24px}.auth{max-width:520px}.atitle{font-size:28px}
+  .top{height:64px}.top-inner{padding:0}.brand{font-size:20px}.wrap{height:auto}.row2{gap:10px}
+}
+@media (max-width: 560px){
+  .auth-wrap{align-items:start}.auth{border-radius:18px}.auth-forms{padding:24px 18px}.row2{grid-template-columns:1fr}.auth-tabs{margin-bottom:20px}
+  .wrap{padding:12px}.empty h2{font-size:27px}.empty p{font-size:14px}.tries{width:100%}.try{flex:1 1 42%;white-space:normal}
+  .bubble{max-width:92%}#thread{padding:18px}.composer-wrap{padding:12px}.side{gap:12px}
+}
+/* ---------- premium workspace ---------- */
+html,body{background:#f3f5f7}
+.top{height:68px;background:rgba(255,255,255,.94);backdrop-filter:blur(16px);border-bottom:1px solid #e9ebef}
+.top-inner{max-width:1440px}.top-status{display:flex;align-items:center;gap:7px;margin-left:28px;font-size:12px;font-weight:800;color:#667085}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#28a745;display:inline-block;box-shadow:0 0 0 4px rgba(40,167,69,.10);margin-right:6px}
+.me{gap:14px}.tag{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#667085;background:#f5f6f8;border:1px solid #eaecf0;padding:8px 11px;border-radius:999px}
+#logout{color:#475467;font-size:12px;border:1px solid #e5e7eb;padding:8px 10px;border-radius:9px;transition:.18s ease}#logout:hover{border-color:#fc8019;color:#fc8019;text-decoration:none;background:#fff7ef}
+.wrap{max-width:1440px;height:calc(100vh - 68px);padding:18px;grid-template-columns:minmax(0,1fr) 340px;gap:16px;background:transparent}
+#chat{border-radius:16px;border:1px solid #e7e9ed;box-shadow:0 12px 36px rgba(16,24,40,.06);background:#fff}
+.chat-head{height:72px;flex:none;display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid #edf0f2;background:rgba(255,255,255,.96)}
+.genie-avatar{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:#17212b;color:#fff;font-family:var(--serif);font-size:20px;box-shadow:0 8px 18px rgba(23,33,43,.16)}
+.chat-head h2{font-family:var(--serif);font-size:17px;line-height:1.1}.chat-head p{font-size:11px;color:#667085;margin-top:5px}.chat-context{margin-left:auto;font-size:11px;font-weight:800;color:#667085;border:1px solid #eaecf0;border-radius:999px;padding:7px 10px;background:#fafafa}
+#thread{background:linear-gradient(180deg,#fbfcfd 0%,#fff 34%);padding:24px 28px}.composer-wrap{padding:12px 14px 14px;border-top:1px solid #edf0f2;background:#fff}
+.form{border:1px solid #e6e9ed;background:#f7f8fa;border-radius:13px;padding:5px;transition:.18s}.form:focus-within{border-color:#f7a668;box-shadow:0 0 0 4px rgba(252,128,25,.09);background:#fff}#msgInput{height:46px;padding:10px 12px}.sendBtn,#sendBtn{width:46px;height:46px;border-radius:10px;box-shadow:0 8px 18px rgba(252,128,25,.24)}
+.msg{margin-bottom:18px}.bubble{max-width:min(680px,82%);padding:12px 15px;font-size:14px;line-height:1.55;border-radius:14px}.user .bubble{background:#182330;border-bottom-right-radius:5px;box-shadow:0 8px 18px rgba(23,35,48,.12)}.ai .bubble{background:#f1f3f5;border:1px solid #e9ecef;border-bottom-left-radius:5px}.msg .time{margin-top:5px;font-size:10px}
+.empty{max-width:620px;margin:auto}.empty-icon{width:64px;height:64px;border-radius:18px;background:#fff7ef;border:1px solid #ffe3ca}.empty h2{font-size:38px;letter-spacing:-1.2px}.empty p{font-size:14px}.tries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}.try{height:58px;text-align:left;border-radius:11px;padding:10px 13px;background:#fff;box-shadow:0 4px 14px rgba(16,24,40,.04)}.try:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(16,24,40,.08)}
+.call{max-width:max-content;margin:4px 0 12px;padding:7px 10px;border:1px solid #ffe2c5;border-left:3px solid #fc8019;border-radius:9px;background:#fffaf6;color:#667085;font-size:11px}.call-done{border-left-color:#28a745}.call-check{width:14px;height:14px;border-radius:50%;display:grid;place-items:center;background:#e9f7ec;color:#25864a;font-size:9px;font-weight:900}.side{gap:12px}.receipt,.order{border-radius:14px;border:1px solid #e7e9ed;box-shadow:0 12px 34px rgba(16,24,40,.06);padding:18px}.receipt h3{font-family:var(--serif);font-size:16px}.receipt .city{margin:3px 0 14px;font-size:9px}.ritem{padding:8px 0;margin:0;border-bottom:1px solid #f0f1f3;font-size:12px}.ritem:last-child{border-bottom:0}.receipt-totals{border-top:0;padding-top:10px;margin-top:4px}.rrow{font-size:12px}.rrow.total{font-size:16px}.receipt .meta{margin-top:12px;padding:9px 10px;border-radius:8px;font-size:11px}.primarybtn.small{margin-top:12px;padding:10px;font-size:12px;border-radius:9px}.rclear{margin-top:10px;font-size:10px}
+.order{border-left:0;position:relative}.order:before{content:"";position:absolute;left:18px;right:18px;top:0;height:3px;border-radius:0 0 4px 4px;background:#27a646}.order h3{font-size:14px;margin-bottom:12px}.order h3 span{font-size:11px;color:#667085}.obar{height:5px;margin-bottom:14px}.states{align-items:flex-start;gap:2px;margin-bottom:16px}.st{font-size:8px;line-height:1.25}.arw{display:none}.st.now{font-weight:900}.st.done{color:#27a646}.oline{font-size:11px;padding:5px 0;margin:0;border-bottom:1px solid #f2f3f4}.oline:last-of-type{border-bottom:0}.obuttons{margin-top:12px;gap:8px}.otrack,.ocancel{height:38px;border-radius:8px;font-size:11px}.otrack{background:#182330}.ocancel{background:#f3f4f6}
+.chips{margin-bottom:8px}.chip{border-radius:999px;padding:7px 11px;background:#fff;font-size:11px}
+
+@media (max-width: 1100px){.wrap{grid-template-columns:minmax(0,1fr) 300px}.top-status{display:none}.tag{max-width:180px}}
+@media (max-width: 900px){
+  .top{height:64px}.wrap{height:auto;min-height:calc(100vh - 64px);grid-template-columns:1fr;padding:12px}.chat-head{height:68px}.chat-context{display:none}#chat{height:calc(100vh - 88px);min-height:560px}.side{display:grid;grid-template-columns:1fr 1fr}.receipt,.order{min-width:0}.tag{display:none}
+}
+@media (max-width: 640px){
+  .top-inner{gap:10px}.brand{font-size:18px}.brand svg{width:21px}.me{gap:6px}#logout{padding:7px 8px}.wrap{padding:8px}.chat-head{height:64px;padding:10px 12px}.genie-avatar{width:38px;height:38px}.chat-head h2{font-size:15px}#thread{padding:16px 12px}.bubble{max-width:88%;font-size:13px}.empty h2{font-size:28px}.empty p{max-width:300px}.tries{grid-template-columns:1fr 1fr}.try{height:54px;font-size:11px}.composer-wrap{padding:8px}.side{grid-template-columns:1fr}.receipt,.order{padding:16px}#chat{height:calc(100vh - 80px);min-height:520px}
+}
+.call-done summary{display:flex;align-items:center;gap:7px;cursor:pointer;list-style:none}.call-done summary::-webkit-details-marker{display:none}.trace-badge{margin-left:auto;color:#25864a;background:#eef8f0;border-radius:999px;padding:3px 7px;font-size:9px;font-weight:800}.call-done pre{margin-top:8px;padding:8px;background:#fff;border:1px solid #edf0f2;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:9px;max-height:180px;overflow:auto}.obuttons{grid-template-columns:1fr 1fr}.oadvance{grid-column:1/-1;background:#edf2ff;color:#2850a6;border-radius:8px;height:38px;font-size:11px;font-weight:800}.oadvance:hover{background:#dde7ff}.cart-line{align-items:flex-start}.cart-line>div{display:flex;flex-direction:column;gap:6px}.qty-control{display:flex;align-items:center;gap:7px}.qty-control button{width:24px;height:24px;border-radius:7px;border:1px solid #e3e6ea;background:#fff;font-size:15px;line-height:1}.qty-control span{min-width:16px;text-align:center;font-size:11px;font-weight:800}.qty-control button:hover{border-color:#fc8019;color:#fc8019}
+@media (min-width:901px){.wrap:not(.has-cart){grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<header class="top" id="topbar" hidden>
+  <div class="top-inner">
+    <span class="brand"><span class="flame" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6c1 3 4.6 4.9 4.6 8.9a4.6 4.6 0 1 1-9.2 0c0-1.6.7-2.9 1.8-4 .3 1.4 1 2.4 2 2.8.2-2.7-.2-5.2.8-7.7z" fill="currentColor"/></svg>
+    </span>Twiggy Genie</span>
+    <div class="top-status"><span class="live-dot"></span> Genie is online</div>
+    <div class="me">
+      <span id="who" class="tag"></span>
+      <button id="logout" type="button"><span>↗</span> Sign out</button>
+    </div>
+  </div>
+</header>
+
+<!-- ============ AUTH ============ -->
+<div class="auth-wrap" id="authWrapper">
+  <section class="auth" id="authCard">
+    <div class="auth-hero">
+      <span class="brand"><span class="flame" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6c1 3 4.6 4.9 4.6 8.9a4.6 4.6 0 1 1-9.2 0c0-1.6.7-2.9 1.8-4 .3 1.4 1 2.4 2 2.8.2-2.7-.2-5.2.8-7.7z" fill="currentColor"/></svg>
+      </span>Twiggy Genie</span>
+      <h1>Hungry? Just tell the <em>Genie</em>.</h1>
+      <p>Your AI assistant for effortless food ordering. Picks dishes that fit your diet, budget, and cravings.</p>
+      <ul class="caps">
+        <li><div class="icon"></div><div><b>Smart Recommendations</b>Tailored to your diet and allergies.</div></li>
+        <li><div class="icon"></div><div><b>Safe & Secure</b>Genie confirms every big order with you.</div></li>
+        <li><div class="icon"></div><div><b>Live Tracking</b>Watch your food arrive in real-time.</div></li>
+      </ul>
+    </div>
+    <div class="auth-forms">
+      <div class="auth-tabs" role="tablist" aria-label="Account action">
+        <button type="button" class="auth-tab active" id="signupTab" role="tab" aria-selected="true">Create account</button>
+        <button type="button" class="auth-tab" id="loginTab" role="tab" aria-selected="false">Sign in</button>
+      </div>
+      <h2 class="atitle" id="authTitle">Set up your profile</h2>
+      <p class="asub" id="authSub">Let's personalize your food experience.</p>
+      <form id="signupForm">
+        <label for="sEmail">Email Address</label>
+        <input id="sEmail" type="email" required placeholder="you@example.com">
+        <label for="sPass">Password</label>
+        <input id="sPass" type="password" required minlength="4" placeholder="Min. 4 characters">
+        <div class="row2">
+          <div>
+            <label for="sCity">City</label>
+            <div class="custom-select" id="citySelect">
+              <select id="sCity" aria-label="City" hidden>
+                <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+                <option>Hyderabad</option><option>Pune</option><option>Chennai</option>
+              </select>
+              <button type="button" class="custom-select-trigger" id="cityTrigger" aria-haspopup="listbox" aria-expanded="false"><span>Bengaluru</span><b>⌄</b></button>
+              <div class="custom-options" id="cityOptions" role="listbox" hidden>
+                <button type="button" role="option" data-value="Bengaluru">Bengaluru</button><button type="button" role="option" data-value="Mumbai">Mumbai</button><button type="button" role="option" data-value="Delhi">Delhi</button><button type="button" role="option" data-value="Hyderabad">Hyderabad</button><button type="button" role="option" data-value="Pune">Pune</button><button type="button" role="option" data-value="Chennai">Chennai</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label for="sDiet">Diet Preference</label>
+            <div class="custom-select" id="dietSelect">
+              <select id="sDiet" aria-label="Diet preference" hidden>
+                <option value="veg">Vegetarian</option>
+                <option value="jain">Jain</option>
+                <option value="eggetarian">Eggetarian</option>
+                <option value="nonveg">Non-veg</option>
+              </select>
+              <button type="button" class="custom-select-trigger" id="dietTrigger" aria-haspopup="listbox" aria-expanded="false"><span>Vegetarian</span><b>⌄</b></button>
+              <div class="custom-options" id="dietOptions" role="listbox" hidden>
+                <button type="button" role="option" data-value="veg">Vegetarian</button><button type="button" role="option" data-value="jain">Jain</button><button type="button" role="option" data-value="eggetarian">Eggetarian</button><button type="button" role="option" data-value="nonveg">Non-veg</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <label for="sAll">Allergies / Restrictions</label>
+        <input id="sAll" placeholder="e.g. peanuts, dairy">
+        <div class="row2">
+          <div>
+            <label for="sBudget">Daily Budget (₹)</label>
+            <input id="sBudget" type="number" value="500" min="50">
+          </div>
+          <div>
+            <label for="sAddr">Delivery Address</label>
+            <input id="sAddr" placeholder="Street, Building, Flat">
+          </div>
+        </div>
+        <button class="primarybtn" type="submit">Start Ordering</button>
+      </form>
+      <form id="loginForm" hidden>
+        <label for="lEmail">Email Address</label>
+        <input id="lEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+        <label for="lPass">Password</label>
+        <input id="lPass" type="password" required autocomplete="current-password" placeholder="Your password">
+        <button class="primarybtn" type="submit">Sign in</button>
+      </form>
+      <form id="resetForm" hidden>
+        <label for="rEmail">Email Address</label>
+        <input id="rEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+        <label for="rPass">New Password</label>
+        <input id="rPass" type="password" required minlength="4" autocomplete="new-password" placeholder="Min. 4 characters">
+        <button class="primarybtn" type="submit">Reset & sign in</button>
+      </form>
+      <div class="alt" id="loginBlock">
+        <span id="authAltText">Already have an account?</span>
+        <button id="loginBtn" type="button">Sign in</button>
+        <button id="resetBtn" type="button" hidden>Forgot password?</button>
+      </div>
+      <div class="err" id="authErr" role="alert"></div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ APP ============ -->
+<main class="wrap" id="appRoot" hidden>
+  <section id="chat">
+    <header class="chat-head">
+      <div class="genie-avatar" aria-hidden="true">G</div>
+      <div>
+        <h2>Twiggy Genie</h2>
+        <p><span class="live-dot"></span> Ready to take an order</p>
+      </div>
+      <div class="chat-context" id="chatContext">Personalized for you</div>
+    </header>
+    <div id="thread">
+      <div class="empty" id="emptyHint">
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="40" height="40" color="#FC8019" aria-hidden="true"><path d="M12 2.6c1 3 4.6 4.9 4.6 8.9a4.6 4.6 0 1 1-9.2 0c0-1.6.7-2.9 1.8-4 .3 1.4 1 2.4 2 2.8.2-2.7-.2-5.2.8-7.7z" fill="currentColor"/></svg>
+        </div>
+        <h2>What are you <em>craving</em>?</h2>
+        <p>I can help you find the best food that fits your profile. Just ask!</p>
+        <div class="tries">
+          <button type="button" class="try" data-q="paneer biryani under 500">Paneer biryani < ₹500</button>
+          <button type="button" class="try" data-q="healthy veg salad">Healthy Veg Salad</button>
+          <button type="button" class="try" data-q="chinese lunch for two">Chinese Lunch</button>
+          <button type="button" class="try" data-q="order my usual">Order My Usual</button>
+        </div>
+      </div>
+    </div>
+    <div class="composer-wrap">
+      <div class="chips" id="chips" hidden></div>
+      <form class="form" id="chatForm">
+        <input id="msgInput" autocomplete="off" placeholder="What's for lunch today?" aria-label="Message">
+        <button id="sendBtn" type="submit" aria-label="Send message">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.2 20.5 4.5a.7.7 0 0 1 1 .9L16.4 20a.7.7 0 0 1-1.3-.1l-2.4-7-7-2.4a.7.7 0 0 1-.1-1.3z" fill="currentColor"/></svg>
+        </button>
+      </form>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="receipt" id="receipt" hidden>
+      <h3 id="rRest">Your Cart</h3>
+      <div class="city" id="rCity"></div>
+      <div id="rItems"></div>
+
+      <div class="receipt-totals">
+        <div class="rrow"><span>Item Total</span><span id="rSub"></span></div>
+        <div class="rrow"><span>Delivery Fee</span><span id="rFee"></span></div>
+        <div class="rrow"><span>Taxes</span><span id="rTax">₹0</span></div>
+        <div class="rrow total"><span>To Pay</span><span id="rTotal"></span></div>
+      </div>
+
+      <div class="meta">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        <span>Delivery in <b id="rEta"></b></span>
+      </div>
+
+      <div class="warn" id="rWarn" hidden></div>
+      <div class="canplace" id="rCan"></div>
+      <button class="rclear" id="clearCart" type="button">Clear Cart</button>
+    </div>
+    <div class="order" id="orderCard" hidden>
+      <h3>Order <span id="oId"></span></h3>
+      <div class="obar"><i id="oFill"></i></div>
+      <div class="states" id="oStates"></div>
+      <div class="oline"><span>Deliver to</span><span id="oAddr" class="amt"></span></div>
+      <div class="oline"><span>Total</span><span id="oTotal" class="amt"></span></div>
+      <div class="oline"><span>ETA</span><span id="oEta" class="amt"></span></div>
+      <div class="obuttons">
+        <button class="otrack" id="trackBtn" type="button">Follow it</button>
+        <button class="oadvance" id="advanceBtn" type="button">Advance demo</button>
+        <button class="ocancel" id="cancelBtn" type="button">Cancel</button>
+      </div>
+      <div id="oPoll"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+/* ============================== state ============================== */
+const $ = (id) => document.getElementById(id);
+function escapeHtml(value){ return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
+const FLAME = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2.6c1 3 4.6 4.9 4.6 8.9a4.6 4.6 0 1 1-9.2 0c0-1.6.7-2.9 1.8-4 .3 1.4 1 2.4 2 2.8.2-2.7-.2-5.2.8-7.7z" fill="currentColor"/></svg>';
+const S = {
+  base: localStorage.getItem("tg.base") || window.location.origin,
+  token: null, user: null, sessionId: null,
+  busy: false, lastResult: null, lastTotal: null,
+  order: null, polling: null, tracking: false,
+};
+function apiBase(){ return S.base.replace(/\/+$/,""); }
+function updateRailClass(){
+  const hasContent = !$("receipt").hidden || !$("orderCard").hidden;
+  $("appRoot").classList.toggle("has-cart", hasContent);
+}
+
+/* ============================== auth ============================== */
+function showApp(){
+  $("authWrapper").hidden = true;
+  $("topbar").hidden = false;
+  $("appRoot").hidden = false;
+  $("who").textContent = (S.user && S.user.email) || "you";
+  const city = S.user?.profile?.city;
+  $("chatContext").textContent = city ? `Ordering in ${city}` : "Personalized for you";
+  refreshCart();
+}
+function logout(){
+  localStorage.removeItem("tg.token");
+  S.token = null; S.user = null; S.sessionId = null;
+  S.order = null;
+  S.busy = false;
+  stopPolling();
+  $("topbar").hidden = true;
+  $("appRoot").hidden = true;
+  $("authWrapper").hidden = false;
+  $("authErr").textContent = "";
+  $("receipt").hidden = true;
+  $("orderCard").hidden = true;
+  $("appRoot").classList.remove("has-cart");
+  showAuthMode("login");
+}
+$("logout").addEventListener("click", logout);
+async function authPost(path, body){
+  let r;
+  try{
+    r = await fetch(apiBase()+path, {
+      method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body),
+    });
+  }catch(_e){
+    throw new Error("Can't reach the API at "+apiBase()+". Make sure the backend is running and the API address above is correct.");
+  }
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.detail || ("request failed ("+r.status+")"));
+  return data;
+}
+
+$("signupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("authErr"); err.textContent = "";
+  try {
+    const res = await authPost("/api/auth/signup", {
+      email: $("sEmail").value, password: $("sPass").value,
+      profile: {
+        city: $("sCity").value, diet: $("sDiet").value,
+        allergens: $("sAll").value.split(",").map(s=>s.trim().toLowerCase()).filter(Boolean),
+        budget: parseFloat($("sBudget").value),
+        address: $("sAddr").value,
+      }
+    });
+    onAuthed(res);
+  } catch(e) {
+    err.textContent = e.message;
+    if(/already registered|409/i.test(e.message)){
+      $("lEmail").value = $("sEmail").value;
+      $("loginBlock").hidden = false;
+      $("authAltText").textContent = "This email is already registered.";
+      $("loginBtn").textContent = "Sign in instead";
+    }
+  }
+});
+
+function showAuthMode(mode){
+  const login = mode === "login";
+  const reset = mode === "reset";
+  $("signupForm").hidden = login || reset;
+  $("loginForm").hidden = !login;
+  $("resetForm").hidden = !reset;
+  $("signupTab").classList.toggle("active", !login && !reset);
+  $("loginTab").classList.toggle("active", login);
+  $("signupTab").setAttribute("aria-selected", String(!login && !reset));
+  $("loginTab").setAttribute("aria-selected", String(login));
+  $("authTitle").textContent = reset ? "Reset your password" : login ? "Welcome back" : "Set up your profile";
+  $("authSub").textContent = reset ? "Create a new password for this account." : login ? "Sign in to continue your food journey." : "Let's personalize your food experience.";
+  $("loginBlock").hidden = reset;
+  $("authAltText").hidden = login;
+  $("loginBtn").hidden = login;
+  $("resetBtn").hidden = !login;
+  if(login){
+    $("rEmail").value = $("lEmail").value;
+  }
+  $("authErr").textContent = "";
+}
+function setupCustomSelect(selectId, triggerId, optionsId){
+  const select = $(selectId);
+  const trigger = $(triggerId);
+  const options = $(optionsId);
+  const label = trigger.querySelector("span");
+  const closeAll = () => {
+    document.querySelectorAll(".custom-options").forEach(menu => menu.hidden = true);
+    document.querySelectorAll(".custom-select-trigger").forEach(btn => btn.setAttribute("aria-expanded","false"));
+  };
+  trigger.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const opening = options.hidden;
+    closeAll();
+    options.hidden = !opening;
+    trigger.setAttribute("aria-expanded", String(opening));
+  });
+  options.querySelectorAll("[data-value]").forEach(option => {
+    option.addEventListener("click", () => {
+      select.value = option.dataset.value;
+      label.textContent = option.textContent.trim();
+      options.querySelectorAll(".selected").forEach(item => item.classList.remove("selected"));
+      option.classList.add("selected");
+      closeAll();
+    });
+  });
+}
+setupCustomSelect("sCity", "cityTrigger", "cityOptions");
+setupCustomSelect("sDiet", "dietTrigger", "dietOptions");
+document.addEventListener("click", () => {
+  document.querySelectorAll(".custom-options").forEach(menu => menu.hidden = true);
+  document.querySelectorAll(".custom-select-trigger").forEach(btn => btn.setAttribute("aria-expanded","false"));
+});
+
+$("signupTab").addEventListener("click", () => showAuthMode("signup"));
+$("loginTab").addEventListener("click", () => showAuthMode("login"));
+$("loginBtn").addEventListener("click", () => showAuthMode("login"));
+$("resetBtn").addEventListener("click", () => showAuthMode("reset"));
+$("resetForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("authErr"); err.textContent = "";
+  try {
+    const res = await authPost("/api/auth/reset-password", {
+      email: $("rEmail").value, password: $("rPass").value
+    });
+    onAuthed(res);
+  } catch(e) { err.textContent = e.message; }
+});
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("authErr"); err.textContent = "";
+  try {
+    const res = await authPost("/api/auth/login", {
+      email: $("lEmail").value, password: $("lPass").value
+    });
+    onAuthed(res);
+  } catch(e) {
+    err.textContent = e.message;
+    if(/invalid email or password/i.test(e.message)){
+      $("resetBtn").hidden = false;
+      $("rEmail").value = $("lEmail").value;
+    }
+  }
+});
+
+function onAuthed(data){
+  S.token = data.token;
+  localStorage.setItem("tg.token", S.token);
+  S.user = data.user;
+  showApp();
+  pushUser("Hello! I'm your food Genie. What would you like to eat?");
+}
+
+function setBase(v){
+  S.base = v.trim() || window.location.origin;
+  localStorage.setItem("tg.base", S.base);
+  refreshCart();
+}
+
+/* ============================== api helpers ============================== */
+async function api(path, opts = {}, body){
+  const headers = { ...opts.headers };
+  if(S.token) headers["Authorization"] = "Bearer " + S.token;
+  if(body && !opts.body){
+    headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const url = apiBase()+path;
+  console.log("fetching:", url);
+  const r = await fetch(url, { ...opts, headers });
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.detail || ("API error "+r.status));
+  return data;
+}
+
+/* ============================== cart ============================== */
+async function refreshCart(){
+  if(!S.token) return;
+  try{
+    const c = await api("/api/cart");
+    const r = $("receipt");
+    if(!c || !c.items || !c.items.length){
+      r.hidden = true;
+      r.hidden = true;
+      updateRailClass();
+      return;
+    }
+    r.hidden = false;
+    updateRailClass();
+    const rest = c.restaurant || {};
+    $("rRest").textContent = rest.name || "Your Order";
+    $("rCity").textContent = rest.city || (S.user ? S.user.city : "");
+
+    const items = $("rItems");
+    items.innerHTML = "";
+    c.items.forEach(it => {
+      const row = document.createElement("div");
+      row.className = "ritem cart-line";
+      row.innerHTML = `<div><span class="name">${it.name}</span><div class="qty-control"><button type="button" data-qty="${it.qty-1}" data-dish="${it.dish_id}" aria-label="Decrease quantity">−</button><span>${it.qty}</span><button type="button" data-qty="${it.qty+1}" data-dish="${it.dish_id}" aria-label="Increase quantity">+</button></div></div><span class="p">₹${it.price * it.qty}</span>`;
+      row.querySelectorAll("button[data-dish]").forEach(btn => {
+        btn.onclick = async () => {
+          try{
+            await api("/api/cart/qty", {method:"POST"}, {dish_id:btn.dataset.dish, qty:Number(btn.dataset.qty)});
+            refreshCart();
+          }catch(err){ pushAi("Couldn't update quantity: "+err.message); }
+        };
+      });
+      items.appendChild(row);
+    });
+
+    $("rSub").textContent = "₹"+c.subtotal;
+    $("rFee").textContent = "₹"+c.delivery_fee;
+    $("rTotal").textContent = "₹"+c.total;
+    $("rEta").textContent = (c.eta_min||0) + " min";
+
+    const w = $("rWarn");
+    const g = c.guardrail || {};
+    if(g.blocked && g.blocked.length){
+      w.hidden = false;
+      const reasons = g.blocked.map(b => b.reason).filter(Boolean);
+      w.innerHTML = `<span>⚠️</span> <div>${reasons.length ? reasons.join(". ") : "Order blocked"}</div>`;
+    } else { w.hidden = true; }
+
+    const can = $("rCan");
+    can.innerHTML = "";
+    if(c.can_place && (!g.blocked || !g.blocked.length)){
+      const btn = document.createElement("button");
+      btn.className = "primarybtn small";
+      btn.textContent = "Confirm Order";
+      btn.onclick = () => sendMsg("Yes, place the order");
+      can.appendChild(btn);
+    }
+  }catch(e){ console.error("cart preview fail", e); }
+}
+
+$("clearCart").addEventListener("click", async () => {
+  try{
+    await api("/api/cart/clear", {method:"POST"});
+    $("receipt").hidden = true;
+    $("rItems").innerHTML = "";
+    $("appRoot").classList.remove("has-cart");
+    refreshCart();
+    pushUser("Cart cleared.");
+  }catch(e){ pushAi("Couldn't clear cart: "+e.message); }
+});
+
+/* ============================== chat ============================== */
+const thread = $("thread");
+function pushUser(txt){
+  const msg = document.createElement("div");
+  msg.className = "msg user";
+  msg.innerHTML = `<div class="bubble">${txt}</div><div class="time">${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>`;
+  thread.appendChild(msg);
+  thread.scrollTop = thread.scrollHeight;
+  $("emptyHint").hidden = true;
+}
+
+function pushAi(txt){
+  const msg = document.createElement("div");
+  msg.className = "msg ai";
+  msg.innerHTML = `<div class="bubble">${txt}</div><div class="time">${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>`;
+  thread.appendChild(msg);
+  thread.scrollTop = thread.scrollHeight;
+}
+
+const activeCallRows = new Map();
+
+function pushCall(name, args, result){
+  const labels = {
+    view_cart: "Checking your cart",
+    search_restaurants: "Finding the best match",
+    get_menu: "Reading the menu",
+    add_to_cart: "Adding to your cart",
+    preview_order: "Preparing confirmation",
+    place_order: "Placing your order",
+    track_order: "Updating live status",
+    cancel_order: "Cancelling order"
+  };
+  if(activeCallRows.has(name)){
+    const existing = activeCallRows.get(name);
+    existing.querySelector(".call").classList.add("call-done");
+    thread.appendChild(existing);
+  }else{
+    const msg = document.createElement("div");
+    msg.className = "msg ai tool";
+    let guardrail = "Completed";
+    if(result && result.error) guardrail = "Rejected";
+    else if(name === "view_cart") guardrail = "Cart checked";
+    else if(name === "search_restaurants") guardrail = "Search complete";
+    else if(name === "get_menu") guardrail = "Menu loaded";
+    else if(name === "add_to_cart") guardrail = "Guardrail passed";
+    else if(name === "preview_order") guardrail = "Confirmation ready";
+    else if(name === "place_order") guardrail = "Order placed";
+    msg.innerHTML = `<details class="call call-done"><summary><span class="call-check">✓</span><span>${labels[name] || name}</span><span class="trace-badge">${guardrail}</span></summary><pre>${escapeHtml(JSON.stringify({args, result}, null, 2))}</pre></details>`;
+    activeCallRows.set(name, msg);
+    thread.appendChild(msg);
+  }
+  thread.scrollTop = thread.scrollHeight;
+}
+
+async function sendMsg(text){
+  if(!text || S.busy) return;
+  S.busy = true;
+  activeCallRows.clear();
+  $("sendBtn").disabled = true;
+  pushUser(text);
+  $("msgInput").value = "";
+  $("chips").hidden = true;
+
+  const aiMsg = document.createElement("div");
+  aiMsg.className = "msg ai";
+  aiMsg.innerHTML = `<div class="bubble"></div>`;
+  const content = aiMsg.querySelector(".bubble");
+  thread.appendChild(aiMsg);
+
+  try {
+    const response = await fetch(apiBase()+"/api/chat", {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "Authorization":"Bearer "+S.token
+      },
+      body: JSON.stringify({ message: text, session_id: S.sessionId })
+    });
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let partial = "";
+
+    while(true){
+      const {done, value} = await reader.read();
+      if(done) break;
+      const chunk = decoder.decode(value);
+      const lines = (partial + chunk).split("\n");
+      partial = lines.pop();
+
+      let eventName = "";
+      for(const line of lines){
+        if(line.startsWith("event:")){ eventName = line.slice(6).trim(); continue; }
+        if(!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trim();
+        try{
+          const ev = JSON.parse(raw);
+          if(eventName === "session"){
+            if(ev.session_id) S.sessionId = ev.session_id;
+          } else if(eventName === "tool_call"){
+            pushCall(ev.name, ev.args, ev.result);
+            refreshCart();
+            if(ev.name === "place_order" && ev.result && ev.result.id){
+              api("/api/orders/" + ev.result.id).then(showOrder).catch(()=>{});
+            }
+          } else if(eventName === "text"){
+            const summary = typeof ev === "string" ? ev : (ev.summary || ev.error || "Request complete.");
+            content.textContent = summary;
+            thread.scrollTop = thread.scrollHeight;
+            if(ev.placed && ev.order_id){
+              refreshCart();
+              api("/api/orders/" + ev.order_id).then(showOrder).catch(()=>{});
+            }
+          } else if(eventName === "done"){
+            if(ev.session_id) S.sessionId = ev.session_id;
+            if(ev.text && !content.textContent){
+              content.textContent = ev.text.summary || ev.text.error || "Request complete.";
+            }
+            document.querySelectorAll(".call-spinner").forEach(el => {
+              el.className = "call-check";
+              el.textContent = "✓";
+            });
+          }
+        }catch(e){ console.warn("SSE parse error", e); }
+        eventName = "";
+      }
+    }
+  } catch(e) {
+    content.textContent = "Sorry, something went wrong: " + e.message;
+  } finally {
+    S.busy = false;
+    $("sendBtn").disabled = false;
+  }
+}
+
+function showChips(list){
+  const box = $("chips");
+  box.innerHTML = "";
+  list.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "chip";
+    btn.textContent = c;
+    btn.onclick = () => sendMsg(c);
+    box.appendChild(btn);
+  });
+  box.hidden = false;
+}
+
+$("chatForm").addEventListener("submit", e => {
+  e.preventDefault();
+  sendMsg($("msgInput").value);
+});
+
+document.querySelectorAll(".try").forEach(b => {
+  b.onclick = () => sendMsg(b.dataset.q);
+});
+
+/* ============================== tracking ============================== */
+const STATES = ["placed", "accepted", "preparing", "out_for_delivery", "delivered", "cancelled"];
+async function followOrder(){
+  if(!S.order) return;
+  try{
+    const o = await api("/api/orders/" + S.order.id);
+    S.order = o;
+    showOrder(o);
+    if(o.state === "delivered" || o.state === "cancelled") stopPolling();
+  }catch(e){ console.error("poll fail", e); }
+}
+function showOrder(o){
+  if(o && o.id) S.order = o;
+  $("orderCard").hidden = false;
+  updateRailClass();
+  $("oId").textContent = "#"+o.id.slice(0,8);
+  $("oAddr").textContent = o.address || o.delivery_address || S.user?.profile?.address || "Your address";
+  $("oTotal").textContent = "₹"+(o.total ?? o.total_price ?? 0);
+  $("oEta").textContent = (o.eta_minutes||0) + " min";
+  const nowIdx = STATES.indexOf(String(o.state || "").toLowerCase().replace(/ /g, "_"));
+  $("oFill").style.width = (nowIdx < 0 ? 0 : nowIdx / (STATES.length - 1) * 100) + "%";
+  const box = $("oStates");
+  box.innerHTML = "";
+  STATES.forEach((s, i) => {
+    if(i > 0){
+      const ar = document.createElement("span");
+      ar.className = "arw";
+      ar.textContent = "→";
+      box.appendChild(ar);
+    }
+    const el = document.createElement("span");
+    el.className = "st" + (i === nowIdx ? " now" : i < nowIdx ? " done" : "");
+    el.textContent = s.replace("_", " ");
+    box.appendChild(el);
+  });
+}
+function stopPolling(){
+  if(S.polling){ clearInterval(S.polling); S.polling = null; }
+}
+$("trackBtn").addEventListener("click", async () => {
+  if(!S.order){
+    $("oPoll").textContent = "Waiting for the placed order to load...";
+    const id = $("oId").textContent.replace(/^#/, "");
+    if(id && id !== ""){
+      try{
+        const restored = await api("/api/orders");
+        const match = restored.find(order => order.id && order.id.startsWith(id));
+        if(match){ S.order = match; showOrder(match); }
+      }catch(e){ /* polling fallback below */ }
+    }
+  }
+  if(!S.order) return;
+  S.tracking = true;
+  stopPolling();
+  $("oPoll").textContent = "Following live order status...";
+  try{
+    const response = await fetch(apiBase()+"/api/orders/"+S.order.id+"/stream", {
+      headers:{"Authorization":"Bearer "+S.token}
+    });
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while(true){
+      const {done, value} = await reader.read();
+      if(done) break;
+      buffer += decoder.decode(value,{stream:true});
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() || "";
+      for(const block of blocks){
+        const eventLine = block.split("\n").find(line => line.startsWith("event:"));
+        const dataLine = block.split("\n").find(line => line.startsWith("data:"));
+        if(!dataLine) continue;
+        const event = eventLine ? eventLine.slice(6).trim() : "order";
+        const data = JSON.parse(dataLine.slice(5).trim());
+        if(event === "order"){
+          showOrder(data);
+          $("oPoll").textContent = "Live: "+(data.state || "PLACED").replace(/_/g," ").toLowerCase();
+        }
+        if(event === "done"){
+          $("oPoll").textContent = "Order is complete.";
+          return;
+        }
+      }
+    }
+  }catch(e){
+    $("oPoll").textContent = "SSE unavailable; polling order status...";
+    S.polling = setInterval(followOrder,3000);
+  }
+});
+$("advanceBtn").addEventListener("click", async () => {
+  if(!S.order) return;
+  try{
+    const advanced = await api("/api/orders/"+S.order.id+"/advance", {method:"POST"});
+    showOrder(advanced);
+    $("oPoll").textContent = "Advanced to "+(advanced.state || "").replace(/_/g," ").toLowerCase();
+  }catch(e){ $("oPoll").textContent = "Advance unavailable: "+e.message; }
+});
+
+$("cancelBtn").addEventListener("click", async () => {
+  if(!S.order) return;
+  try{
+    const cancelled = await api("/api/orders/" + S.order.id + "/cancel", { method:"POST" });
+    S.sessionId = null;
+    stopPolling();
+    showOrder(cancelled);
+    $("oPoll").textContent = "Order cancelled.";
+  }catch(err){ $("oPoll").textContent = "cancel: " + err.message; }
+});
+
+/* ============================== boot ============================== */
+(async function boot(){
+  const saved = localStorage.getItem("tg.token");
+  if(saved){
+    S.token = saved;
+    try{
+      const me = await api("/api/me");
+      S.user = me.user || me;
+      S.sessionId = null;
+      showApp();
+      api("/api/orders").then(orders => {
+        const active = (orders || []).find(order => !["DELIVERED","CANCELLED"].includes(String(order.state || "").toUpperCase()))
+          || (orders || [])[0];
+        if(active) showOrder(active);
+      }).catch(()=>{});
+      pushAi("Welcome back! What can I get for you today?");
+      return;
+    }catch(e){
+      localStorage.removeItem("tg.token");
+      S.token = null;
+    }
+  }
+})();
+</script>
+</body>
+</html>
