@@ -39,7 +39,7 @@ def bootstrap() -> None:
 def _origin(profile: UserProfile | dict) -> tuple[float, float]:
     """Delivery origin: the user's explicit lat/lng, else their city centre."""
     p = profile if isinstance(profile, dict) else profile.model_dump()
-    if p.get("lat") and p.get("lng"):
+    if p.get("lat") is not None and p.get("lng") is not None:
         return (float(p["lat"]), float(p["lng"]))
     city = p.get("city") or "Bengaluru"
     return CITY_CENTER.get(city, CITY_CENTER["Bengaluru"])
@@ -49,11 +49,20 @@ def _user(user: dict) -> User:
     return User(id=user["id"], email=user.get("email", ""), profile=UserProfile(**user["profile"]))
 
 
+def effective_max_price(budget: Optional[int], requested: Optional[int]) -> Optional[int]:
+    """Combine a user's hard per-dish budget with an optional search cap."""
+    budget_cap = int(budget or 0)
+    if budget_cap <= 0:
+        return requested
+    return budget_cap if requested is None else min(int(requested), budget_cap)
+
+
 # ---------------------------------------------------------------- search
 
 def search_restaurants(
     user: dict,
     *,
+    restaurant_id: Optional[str] = None,
     city: Optional[str] = None,
     cuisine: Optional[str] = None,
     veg_only: Optional[bool] = None,
@@ -80,17 +89,18 @@ def search_restaurants(
     restaurants = all_restaurants()
     profile = user["profile"]
     diet = diet or profile.get("diet", "veg")
-    if max_price is None and profile.get("budget"):
-        max_price = int(profile["budget"])
+    max_price = effective_max_price(profile.get("budget"), max_price)
     exclude_allergens = [a for a in (exclude_allergens or []) if a]
     city = city or profile.get("city") or "Bengaluru"
     origin = _origin(profile)
 
     results = []
     for rid, r in restaurants.items():
+        if restaurant_id and rid != restaurant_id:
+            continue
         if not r.is_open or r.city != city:
             continue
-        if cuisine and r.cuisine != cuisine:
+        if cuisine and r.cuisine.casefold() != cuisine.casefold():
             continue
         if min_rating is not None and r.rating < min_rating:
             continue
@@ -118,7 +128,7 @@ def search_restaurants(
         if not ok_dishes:
             continue
 
-        best_eta = max(d.prep_minutes for d in ok_dishes) + travel
+        best_eta = min(d.prep_minutes for d in ok_dishes) + travel
         if max_delivery_min is not None and best_eta > max_delivery_min:
             continue
 
@@ -236,15 +246,17 @@ def cart_preview(user: dict) -> dict:
     }
 
 
-def add_to_cart(user: dict, dish_id: str, qty: int = 1, allow_cross_restaurant: bool = False) -> dict:
+def add_to_cart(user: dict, dish_id: str, qty: int = 1) -> dict:
     """Adds a dish, enforcing diet + allergen hard blocks.
 
-    Cross-restaurant mixes are refused unless explicitly allowed (orders are
-    per restaurant, like real delivery apps).
+    Cross-restaurant mixes are refused because one order can belong to only
+    one restaurant.
     """
     d = all_dishes().get(dish_id)
     if d is None:
         raise KeyError(dish_id)
+    if qty < 1 or qty > 100:
+        raise ValueError("Quantity must be between 1 and 100")
     profile = user["profile"]
     r = restaurant(d.restaurant_id)
     if r is None or not r.is_open:
@@ -258,18 +270,21 @@ def add_to_cart(user: dict, dish_id: str, qty: int = 1, allow_cross_restaurant: 
         raise PermissionError(f"{d.name} contains allergen(s): {', '.join(hits)}")
 
     cart = store.get_cart(user["id"])
-    if not allow_cross_restaurant and cart.get("restaurant_id") and cart["restaurant_id"] != d.restaurant_id:
+    if cart.get("restaurant_id") and cart["restaurant_id"] != d.restaurant_id:
         raise ValueError(
             f"Cart is from {restaurant(cart['restaurant_id']).name}; start a fresh cart "
-            "(pass allow_cross_restaurant=true or clear the cart)"
+            "or clear the cart before choosing another restaurant"
         )
     items = [dict(ci) for ci in cart["items"]]
     for ci in items:
         if ci["dish_id"] == dish_id:
-            ci["qty"] = ci.get("qty", 1) + max(1, qty)
+            combined_qty = ci.get("qty", 1) + qty
+            if combined_qty > 100:
+                raise ValueError("A cart line cannot exceed 100 items")
+            ci["qty"] = combined_qty
             break
     else:
-        items.append({"dish_id": dish_id, "qty": max(1, qty)})
+        items.append({"dish_id": dish_id, "qty": qty})
     updated = store.set_cart(user["id"], d.restaurant_id, items)
     return {"cart": updated, "dish": d.model_dump(), "eta_min": cart_preview(user)["eta_min"]}
 
@@ -280,6 +295,8 @@ def clear_cart(user: dict) -> dict:
 
 
 def update_qty(user: dict, dish_id: str, qty: int) -> dict:
+    if qty < 0 or qty > 100:
+        raise ValueError("Quantity must be between 0 and 100")
     cart = store.get_cart(user["id"])
     items, found = [], False
     for ci in cart["items"]:
@@ -302,6 +319,12 @@ def swap_dish(user: dict, old_dish_id: str, new_dish_id: str) -> dict:
         raise KeyError(new_dish_id)
     new = dishes[new_dish_id]
     profile = user["profile"]
+    new_restaurant = restaurant(new.restaurant_id)
+    if new_restaurant is None or not new_restaurant.is_open:
+        raise PermissionError("That restaurant is closed and cannot accept orders")
+    budget = int(profile.get("budget") or 0)
+    if budget > 0 and new.price > budget:
+        raise PermissionError(f"{new.name} costs Rs {new.price}, above your Rs {budget} budget")
     if not diet_allowed(new, profile.get("diet", "veg")):
         raise PermissionError(f"{new.name} is not compatible with the {profile.get('diet')} diet")
     hits = allergen_hits(new, profile.get("allergens", []))

@@ -135,6 +135,8 @@ input,select{font:inherit;color:inherit}
 .apibase{margin-bottom:20px}
 .apibase label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--faint);margin-bottom:5px}
 .apibase input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px}
+.apibase #apiBase{width:100%}
+.apibase .api-hint{font-size:11px;color:var(--faint);margin:5px 0 0}
 
 form label{display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:var(--ink)}
 form input, form select{
@@ -333,7 +335,7 @@ html,body{background:#f3f5f7}
 .top-inner{max-width:1440px}.top-status{display:flex;align-items:center;gap:7px;margin-left:28px;font-size:12px;font-weight:800;color:#667085}
 .live-dot{width:7px;height:7px;border-radius:50%;background:#28a745;display:inline-block;box-shadow:0 0 0 4px rgba(40,167,69,.10);margin-right:6px}
 .me{gap:14px}.tag{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#667085;background:#f5f6f8;border:1px solid #eaecf0;padding:8px 11px;border-radius:999px}
-#logout{color:#475467;font-size:12px;border:1px solid #e5e7eb;padding:8px 10px;border-radius:9px;transition:.18s ease}#logout:hover{border-color:#fc8019;color:#fc8019;text-decoration:none;background:#fff7ef}
+#logout,#changePassword{color:#475467;font-size:12px;border:1px solid #e5e7eb;padding:8px 10px;border-radius:9px;transition:.18s ease}#logout:hover,#changePassword:hover{border-color:#fc8019;color:#fc8019;text-decoration:none;background:#fff7ef}
 .wrap{max-width:1440px;height:calc(100vh - 68px);padding:18px;grid-template-columns:minmax(0,1fr) 340px;gap:16px;background:transparent}
 #chat{border-radius:16px;border:1px solid #e7e9ed;box-shadow:0 12px 36px rgba(16,24,40,.06);background:#fff}
 .chat-head{height:72px;flex:none;display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid #edf0f2;background:rgba(255,255,255,.96)}
@@ -369,6 +371,7 @@ html,body{background:#f3f5f7}
     <div class="top-status"><span class="live-dot"></span> Genie is online</div>
     <div class="me">
       <span id="who" class="tag"></span>
+      <button id="changePassword" type="button">Change password</button>
       <button id="logout" type="button"><span>↗</span> Sign out</button>
     </div>
   </div>
@@ -390,6 +393,11 @@ html,body{background:#f3f5f7}
       </ul>
     </div>
     <div class="auth-forms">
+      <div class="apibase">
+        <label for="apiBase">API address</label>
+        <input id="apiBase" type="url" autocomplete="url" spellcheck="false" aria-describedby="apiHint">
+        <p class="api-hint" id="apiHint">Local default: http://127.0.0.1:8000</p>
+      </div>
       <div class="auth-tabs" role="tablist" aria-label="Account action">
         <button type="button" class="auth-tab active" id="signupTab" role="tab" aria-selected="true">Create account</button>
         <button type="button" class="auth-tab" id="loginTab" role="tab" aria-selected="false">Sign in</button>
@@ -400,7 +408,7 @@ html,body{background:#f3f5f7}
         <label for="sEmail">Email Address</label>
         <input id="sEmail" type="email" required placeholder="you@example.com">
         <label for="sPass">Password</label>
-        <input id="sPass" type="password" required minlength="4" placeholder="Min. 4 characters">
+        <input id="sPass" type="password" required minlength="8" placeholder="At least 8 characters">
         <div class="row2">
           <div>
             <label for="sCity">City</label>
@@ -435,7 +443,7 @@ html,body{background:#f3f5f7}
         <input id="sAll" placeholder="e.g. peanuts, dairy">
         <div class="row2">
           <div>
-            <label for="sBudget">Daily Budget (₹)</label>
+            <label for="sBudget">Per-dish Budget (₹)</label>
             <input id="sBudget" type="number" value="500" min="50">
           </div>
           <div>
@@ -453,11 +461,12 @@ html,body{background:#f3f5f7}
         <button class="primarybtn" type="submit">Sign in</button>
       </form>
       <form id="resetForm" hidden>
-        <label for="rEmail">Email Address</label>
-        <input id="rEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+        <label for="rCurrent">Current Password</label>
+        <input id="rCurrent" type="password" required autocomplete="current-password" placeholder="Current password">
         <label for="rPass">New Password</label>
-        <input id="rPass" type="password" required minlength="4" autocomplete="new-password" placeholder="Min. 4 characters">
-        <button class="primarybtn" type="submit">Reset & sign in</button>
+        <input id="rPass" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+        <button class="primarybtn" type="submit">Update password</button>
+        <button class="secondarybtn" id="cancelPassword" type="button">Cancel</button>
       </form>
       <div class="alt" id="loginBlock">
         <span id="authAltText">Already have an account?</span>
@@ -550,13 +559,33 @@ html,body{background:#f3f5f7}
 const $ = (id) => document.getElementById(id);
 function escapeHtml(value){ return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
 const FLAME = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2.6c1 3 4.6 4.9 4.6 8.9a4.6 4.6 0 1 1-9.2 0c0-1.6.7-2.9 1.8-4 .3 1.4 1 2.4 2 2.8.2-2.7-.2-5.2.8-7.7z" fill="currentColor"/></svg>';
+const DEFAULT_API_BASE = "http://127.0.0.1:8000";
+function storageGet(key){ try { return window.localStorage.getItem(key); } catch(_e) { return null; } }
+function storageSet(key, value){ try { window.localStorage.setItem(key, value); } catch(_e) { /* file URLs can deny storage */ } }
+function storageRemove(key){ try { window.localStorage.removeItem(key); } catch(_e) { /* file URLs can deny storage */ } }
+function defaultApiBase(){
+  return window.location.protocol === "file:" || window.location.origin === "null"
+    ? DEFAULT_API_BASE : window.location.origin;
+}
+function normalizeApiBase(value){
+  const fallback = defaultApiBase();
+  const raw = String(value || "").trim();
+  if(!raw || raw.toLowerCase() === "null" || /^file:/i.test(raw)) return fallback;
+  try{
+    const url = new URL(raw, fallback);
+    if(url.protocol !== "http:" && url.protocol !== "https:") return fallback;
+    return url.origin + url.pathname.replace(/\/+$/, "");
+  }catch(_e){ return fallback; }
+}
 const S = {
-  base: localStorage.getItem("tg.base") || window.location.origin,
+  base: normalizeApiBase(storageGet("tg.base")),
   token: null, user: null, sessionId: null,
   busy: false, lastResult: null, lastTotal: null,
   order: null, polling: null, tracking: false,
 };
 function apiBase(){ return S.base.replace(/\/+$/,""); }
+$("apiBase").value = S.base;
+$("apiBase").addEventListener("change", () => setBase($("apiBase").value));
 function updateRailClass(){
   const hasContent = !$("receipt").hidden || !$("orderCard").hidden;
   $("appRoot").classList.toggle("has-cart", hasContent);
@@ -573,7 +602,7 @@ function showApp(){
   refreshCart();
 }
 function logout(){
-  localStorage.removeItem("tg.token");
+  storageRemove("tg.token");
   S.token = null; S.user = null; S.sessionId = null;
   S.order = null;
   S.busy = false;
@@ -585,6 +614,11 @@ function logout(){
   $("receipt").hidden = true;
   $("orderCard").hidden = true;
   $("appRoot").classList.remove("has-cart");
+  const freshHint = document.createElement("div");
+  freshHint.className = "empty";
+  freshHint.id = "emptyHint";
+  freshHint.textContent = "Start a new conversation.";
+  thread.replaceChildren(freshHint);
   showAuthMode("login");
 }
 $("logout").addEventListener("click", logout);
@@ -592,7 +626,7 @@ async function authPost(path, body){
   let r;
   try{
     r = await fetch(apiBase()+path, {
-      method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body),
+      method:"POST", headers:{ "Content-Type":"application/json", ...(S.token ? {"Authorization":"Bearer "+S.token} : {}) }, body: JSON.stringify(body),
     });
   }catch(_e){
     throw new Error("Can't reach the API at "+apiBase()+". Make sure the backend is running and the API address above is correct.");
@@ -637,15 +671,12 @@ function showAuthMode(mode){
   $("loginTab").classList.toggle("active", login);
   $("signupTab").setAttribute("aria-selected", String(!login && !reset));
   $("loginTab").setAttribute("aria-selected", String(login));
-  $("authTitle").textContent = reset ? "Reset your password" : login ? "Welcome back" : "Set up your profile";
-  $("authSub").textContent = reset ? "Create a new password for this account." : login ? "Sign in to continue your food journey." : "Let's personalize your food experience.";
+  $("authTitle").textContent = reset ? "Change your password" : login ? "Welcome back" : "Set up your profile";
+  $("authSub").textContent = reset ? "Enter your current password to update it." : login ? "Sign in to continue your food journey." : "Let's personalize your food experience.";
   $("loginBlock").hidden = reset;
   $("authAltText").hidden = login;
   $("loginBtn").hidden = login;
-  $("resetBtn").hidden = !login;
-  if(login){
-    $("rEmail").value = $("lEmail").value;
-  }
+  $("resetBtn").hidden = true;
   $("authErr").textContent = "";
 }
 function setupCustomSelect(selectId, triggerId, optionsId){
@@ -684,13 +715,25 @@ document.addEventListener("click", () => {
 $("signupTab").addEventListener("click", () => showAuthMode("signup"));
 $("loginTab").addEventListener("click", () => showAuthMode("login"));
 $("loginBtn").addEventListener("click", () => showAuthMode("login"));
-$("resetBtn").addEventListener("click", () => showAuthMode("reset"));
+$("changePassword").addEventListener("click", () => {
+  $("topbar").hidden = true;
+  $("appRoot").hidden = true;
+  $("authWrapper").hidden = false;
+  $("rCurrent").value = "";
+  $("rPass").value = "";
+  showAuthMode("reset");
+});
+$("cancelPassword").addEventListener("click", () => {
+  $("authWrapper").hidden = true;
+  $("topbar").hidden = false;
+  $("appRoot").hidden = false;
+});
 $("resetForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("authErr"); err.textContent = "";
   try {
     const res = await authPost("/api/auth/reset-password", {
-      email: $("rEmail").value, password: $("rPass").value
+      current_password: $("rCurrent").value, password: $("rPass").value
     });
     onAuthed(res);
   } catch(e) { err.textContent = e.message; }
@@ -707,23 +750,23 @@ $("loginForm").addEventListener("submit", async (e) => {
   } catch(e) {
     err.textContent = e.message;
     if(/invalid email or password/i.test(e.message)){
-      $("resetBtn").hidden = false;
-      $("rEmail").value = $("lEmail").value;
+      $("resetBtn").hidden = true;
     }
   }
 });
 
 function onAuthed(data){
   S.token = data.token;
-  localStorage.setItem("tg.token", S.token);
+  storageSet("tg.token", S.token);
   S.user = data.user;
   showApp();
   pushUser("Hello! I'm your food Genie. What would you like to eat?");
 }
 
 function setBase(v){
-  S.base = v.trim() || window.location.origin;
-  localStorage.setItem("tg.base", S.base);
+  S.base = normalizeApiBase(v);
+  storageSet("tg.base", S.base);
+  $("apiBase").value = S.base;
   refreshCart();
 }
 
@@ -766,7 +809,7 @@ async function refreshCart(){
     c.items.forEach(it => {
       const row = document.createElement("div");
       row.className = "ritem cart-line";
-      row.innerHTML = `<div><span class="name">${it.name}</span><div class="qty-control"><button type="button" data-qty="${it.qty-1}" data-dish="${it.dish_id}" aria-label="Decrease quantity">−</button><span>${it.qty}</span><button type="button" data-qty="${it.qty+1}" data-dish="${it.dish_id}" aria-label="Increase quantity">+</button></div></div><span class="p">₹${it.price * it.qty}</span>`;
+      row.innerHTML = `<div><span class="name">${escapeHtml(it.name)}</span><div class="qty-control"><button type="button" data-qty="${it.qty-1}" data-dish="${escapeHtml(it.dish_id)}" aria-label="Decrease quantity">−</button><span>${it.qty}</span><button type="button" data-qty="${it.qty+1}" data-dish="${escapeHtml(it.dish_id)}" aria-label="Increase quantity">+</button></div></div><span class="p">₹${it.price * it.qty}</span>`;
       row.querySelectorAll("button[data-dish]").forEach(btn => {
         btn.onclick = async () => {
           try{
@@ -819,7 +862,13 @@ const thread = $("thread");
 function pushUser(txt){
   const msg = document.createElement("div");
   msg.className = "msg user";
-  msg.innerHTML = `<div class="bubble">${txt}</div><div class="time">${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>`;
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = txt;
+  const time = document.createElement("div");
+  time.className = "time";
+  time.textContent = new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  msg.append(bubble, time);
   thread.appendChild(msg);
   thread.scrollTop = thread.scrollHeight;
   $("emptyHint").hidden = true;
@@ -828,7 +877,13 @@ function pushUser(txt){
 function pushAi(txt){
   const msg = document.createElement("div");
   msg.className = "msg ai";
-  msg.innerHTML = `<div class="bubble">${txt}</div><div class="time">${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>`;
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = txt;
+  const time = document.createElement("div");
+  time.className = "time";
+  time.textContent = new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  msg.append(bubble, time);
   thread.appendChild(msg);
   thread.scrollTop = thread.scrollHeight;
 }
@@ -836,6 +891,7 @@ function pushAi(txt){
 const activeCallRows = new Map();
 
 function pushCall(name, args, result){
+  const traceKey = name + "-" + Date.now() + "-" + Math.random();
   const labels = {
     view_cart: "Checking your cart",
     search_restaurants: "Finding the best match",
@@ -846,8 +902,8 @@ function pushCall(name, args, result){
     track_order: "Updating live status",
     cancel_order: "Cancelling order"
   };
-  if(activeCallRows.has(name)){
-    const existing = activeCallRows.get(name);
+  if(activeCallRows.has(traceKey)){
+    const existing = activeCallRows.get(traceKey);
     existing.querySelector(".call").classList.add("call-done");
     thread.appendChild(existing);
   }else{
@@ -861,8 +917,8 @@ function pushCall(name, args, result){
     else if(name === "add_to_cart") guardrail = "Guardrail passed";
     else if(name === "preview_order") guardrail = "Confirmation ready";
     else if(name === "place_order") guardrail = "Order placed";
-    msg.innerHTML = `<details class="call call-done"><summary><span class="call-check">✓</span><span>${labels[name] || name}</span><span class="trace-badge">${guardrail}</span></summary><pre>${escapeHtml(JSON.stringify({args, result}, null, 2))}</pre></details>`;
-    activeCallRows.set(name, msg);
+  msg.innerHTML = `<details class="call call-done"><summary><span class="call-check">✓</span><span>${escapeHtml(labels[name] || name)}</span><span class="trace-badge">${escapeHtml(guardrail)}</span></summary><pre>${escapeHtml(JSON.stringify({args, result}, null, 2))}</pre></details>`;
+    activeCallRows.set(traceKey, msg);
     thread.appendChild(msg);
   }
   thread.scrollTop = thread.scrollHeight;
@@ -892,6 +948,12 @@ async function sendMsg(text){
       },
       body: JSON.stringify({ message: text, session_id: S.sessionId })
     });
+
+    if(!response.ok){
+      const errorData = await response.json().catch(()=>({}));
+      throw new Error(errorData.detail || ("API error " + response.status));
+    }
+    if(!response.body) throw new Error("The server did not open a chat stream.");
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -1047,7 +1109,9 @@ $("trackBtn").addEventListener("click", async () => {
         const data = JSON.parse(dataLine.slice(5).trim());
         if(event === "order"){
           showOrder(data);
-          $("oPoll").textContent = "Live: "+(data.state || "PLACED").replace(/_/g," ").toLowerCase();
+          const status = (data.state || "PLACED").replace(/_/g," ").toLowerCase();
+          $("oPoll").textContent = "Live: "+status;
+          pushAi("Order "+data.id+" update: "+status+".");
         }
         if(event === "done"){
           $("oPoll").textContent = "Order is complete.";
@@ -1082,7 +1146,7 @@ $("cancelBtn").addEventListener("click", async () => {
 
 /* ============================== boot ============================== */
 (async function boot(){
-  const saved = localStorage.getItem("tg.token");
+  const saved = storageGet("tg.token");
   if(saved){
     S.token = saved;
     try{
@@ -1098,7 +1162,7 @@ $("cancelBtn").addEventListener("click", async () => {
       pushAi("Welcome back! What can I get for you today?");
       return;
     }catch(e){
-      localStorage.removeItem("tg.token");
+      storageRemove("tg.token");
       S.token = null;
     }
   }

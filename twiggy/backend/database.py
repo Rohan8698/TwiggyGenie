@@ -132,8 +132,9 @@ class Store:
                 return _row_to_user(row)
             return None
 
-    def authenticate_password_migrating(self, email: str, password: str, pbkdf2_hash: str,
-                                        legacy_hash: str) -> Optional[dict]:
+    def authenticate_password_migrating(self, email: str, password: str) -> Optional[dict]:
+        from .security import hash_password, needs_upgrade, verify_password
+
         normalized = email.strip().lower()
         with get_db() as db:
             row = db.execute(
@@ -143,12 +144,28 @@ class Store:
             if not row:
                 return None
             stored = row["password_hash"]
-            if stored == legacy_hash:
-                db.execute("UPDATE users SET password_hash=? WHERE id=?", (pbkdf2_hash, row["id"]))
-                return self.get_user(row["id"])
-            if stored == pbkdf2_hash:
-                return _row_to_user(row)
-            return None
+            if not verify_password(password, stored):
+                return None
+            if needs_upgrade(stored):
+                db.execute(
+                    "UPDATE users SET password_hash=? WHERE id=?",
+                    (hash_password(password), row["id"]),
+                )
+            return _row_to_user(row)
+
+    def change_password(self, user_id: str, current_password: str, new_password_hash: str) -> bool:
+        from .security import verify_password
+
+        with get_db() as db:
+            row = db.execute(
+                "SELECT password_hash FROM users WHERE id=?", (user_id,)
+            ).fetchone()
+            if row is None or not verify_password(current_password, row["password_hash"]):
+                return False
+            db.execute(
+                "UPDATE users SET password_hash=? WHERE id=?", (new_password_hash, user_id)
+            )
+        return True
 
     def reset_password(self, email: str, password_hash: str) -> Optional[dict]:
         normalized = email.strip().lower()
@@ -182,6 +199,14 @@ class Store:
                 "INSERT INTO auth_tokens (token, user_id, created_at) VALUES (?,?,?)",
                 (tok, user_id, utcnow()),
             )
+        return tok
+
+    def rotate_user_token(self, user_id: str) -> str:
+        """Revoke all API bearer tokens for an account and issue a fresh one."""
+        tok = secrets.token_urlsafe(24)
+        with get_db() as db:
+            db.execute("DELETE FROM auth_tokens WHERE user_id=?", (user_id,))
+            db.execute("UPDATE users SET token=? WHERE id=?", (tok, user_id))
         return tok
 
     def update_profile(self, user_id: str, profile: dict) -> None:
@@ -339,12 +364,25 @@ class Store:
         return json.loads(row["payload"])
 
     def consume_confirmation(self, user_id: str, cid: str) -> Optional[dict]:
-        """Returns the payload and marks the confirmation used, or None."""
+        """Atomically return and consume a live confirmation, or return None.
+
+        The conditional UPDATE is the single-use boundary. Concurrent callers
+        cannot both observe an unused row and place duplicate orders.
+        """
         with get_db() as db:
-            row = db.execute("SELECT * FROM confirmations WHERE id=? AND user_id=?", (cid, user_id)).fetchone()
-            if not row or row["used"] or utcnow() > row["expires_at"]:
+            now = utcnow()
+            changed = db.execute(
+                """UPDATE confirmations SET used=1
+                   WHERE id=? AND user_id=? AND used=0 AND expires_at>=?""",
+                (cid, user_id, now),
+            )
+            if changed.rowcount != 1:
                 return None
-            db.execute("UPDATE confirmations SET used=1 WHERE id=?", (cid,))
+            row = db.execute(
+                "SELECT payload FROM confirmations WHERE id=? AND user_id=?", (cid, user_id)
+            ).fetchone()
+            if row is None:
+                return None
         return json.loads(row["payload"])
 
     def delete_confirmation(self, user_id: str, cid: str) -> None:

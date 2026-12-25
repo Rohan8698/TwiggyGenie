@@ -4,7 +4,7 @@ import json
 import os
 import tempfile
 
-from backend import config, services
+from backend import agent, config, services
 from backend.database import Store
 
 
@@ -58,6 +58,106 @@ def main():
         ok &= check("spice_headcount_search", spicy["count"] >= 0 and all(
             r["headcount"] == 4 for r in spicy["results"]
         ))
+
+        llm_user = Store().create_user({
+            "diet": "nonveg", "allergens": [], "city": "Hyderabad",
+            "budget": 500, "address": "",
+        })
+        fish = next(d for d in services.all_dishes().values() if "fish fry" in d.name.casefold())
+        services.add_to_cart(llm_user, fish.id, 1)
+        cart_before = services.cart_preview(llm_user)
+        fake_replies = iter([
+            {"tool_calls": [{"id": "search-1", "function": {
+                "name": "search_restaurants", "arguments": "{}",
+            }}]},
+            {"tool_calls": [{"id": "add-1", "function": {
+                "name": "add_to_cart", "arguments": json.dumps({"dish_id": fish.id, "qty": 1}),
+            }}]},
+            {"content": "Picked Fish Fry for you."},
+        ])
+        old_key, old_llm_chat = agent.LLM_API_KEY, agent.llm_chat
+        llm_turns = []
+        try:
+            agent.LLM_API_KEY = "contract-test-key"
+            agent.llm_chat = lambda _messages, _tools: (llm_turns.append(1), next(fake_replies))[1]
+            llm_session = agent.AgentSession(llm_user)
+            llm_result = agent.run_agent(llm_user, "biriyani?", llm_session)
+            search_call = next(c for c in llm_session.tool_calls if c["tool"] == "search_restaurants")
+            rejected_add = next(c for c in llm_session.tool_calls if c["tool"] == "add_to_cart")
+            cart_after = services.cart_preview(llm_user)
+            ok &= check(
+                "llm_named_dish_search_is_filtered",
+                search_call["args"].get("dish_contains") == "biryani",
+                str(search_call["args"]),
+            )
+            ok &= check(
+                "llm_unrelated_dish_is_blocked_without_cart_mutation",
+                cart_after.get("items") == cart_before.get("items")
+                and "doesn't match" in rejected_add["result"].get("error", "").lower(),
+                rejected_add["result"].get("error", ""),
+            )
+            ok &= check(
+                "llm_cannot_claim_rejected_dish_was_added",
+                len(llm_turns) == 2 and "couldn't add" in llm_result.get("summary", "").lower()
+                and "picked fish fry" not in llm_result.get("summary", "").lower(),
+                llm_result.get("summary", ""),
+            )
+        finally:
+            agent.LLM_API_KEY, agent.llm_chat = old_key, old_llm_chat
+
+        fallback_session = agent.AgentSession(llm_user)
+        fallback_result = agent.run_agent(llm_user, "biryani", fallback_session)
+        fallback_cart = services.cart_preview(llm_user)
+        ok &= check(
+            "fallback_named_dish_does_not_mix_restaurants",
+            fallback_cart.get("items") == cart_before.get("items")
+            and "clear it before switching restaurants" in fallback_result.get("summary", "").lower(),
+            fallback_result.get("summary", ""),
+        )
+
+        llm_calls = []
+        old_key, old_llm_chat = agent.LLM_API_KEY, agent.llm_chat
+        try:
+            agent.LLM_API_KEY = "contract-test-key"
+            agent.llm_chat = lambda _messages, _tools: (llm_calls.append(1), {"content": "unexpected"})[1]
+            unsupported_session = agent.AgentSession(llm_user)
+            unsupported = agent.run_agent(llm_user, "lassi", unsupported_session)
+            unsupported_cart = services.cart_preview(llm_user)
+            ok &= check(
+                "llm_unsupported_item_is_refused_before_tool_call",
+                unsupported.get("refused") is True and "lassi" in unsupported.get("summary", "").lower()
+                and not llm_calls and unsupported_cart.get("items") == cart_before.get("items"),
+                unsupported.get("summary", ""),
+            )
+        finally:
+            agent.LLM_API_KEY, agent.llm_chat = old_key, old_llm_chat
+
+        services.clear_cart(llm_user)
+        old_key = agent.LLM_API_KEY
+        try:
+            agent.LLM_API_KEY = ""
+            high_session = agent.AgentSession(llm_user)
+            high_first = agent.run_agent(llm_user, "order 10 chicken biryanis", high_session)
+            high_second = agent.run_agent(llm_user, "yes", high_session)
+            high_third = agent.run_agent(llm_user, "yes", high_session)
+            high_order = (
+                services.track_order(llm_user, high_session.last_order_id)
+                if high_session.last_order_id else {}
+            )
+            ok &= check(
+                "agent_high_value_requires_second_yes",
+                high_first.get("pending_confirm") is True
+                and high_second.get("reconfirm") is True
+                and high_third.get("placed") is True
+                and int(high_order.get("total", 0)) > agent.RECOMMENDATION_THRESHOLD,
+                json.dumps({
+                    "first": high_first.get("summary"),
+                    "second": high_second.get("summary"),
+                    "third": high_third.get("summary"),
+                }),
+            )
+        finally:
+            agent.LLM_API_KEY = old_key
 
     print(json.dumps({"CONTRACTS": "PASS" if ok else "FAIL"}))
     return 0 if ok else 1

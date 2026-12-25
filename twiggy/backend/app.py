@@ -1,7 +1,6 @@
 """Twiggy Commerce API + eval-token endpoint (FastAPI)."""
 from __future__ import annotations
 
-import hashlib
 import json
 import secrets
 import threading
@@ -22,6 +21,7 @@ from . import agent, catalog, mcp_server, services
 from .config import CORS_ORIGINS, ROOT
 from .database import Store, get_db, init_db
 from .models import UserProfile
+from .security import hash_password
 
 @asynccontextmanager
 async def _lifespan(_app):
@@ -53,8 +53,8 @@ app.mount("/mcp", mcp_server.asgi_app())
 
 class SignupIn(BaseModel):
     email: str
-    password: str
-    profile: UserProfile = UserProfile()
+    password: str = Field(min_length=8)
+    profile: UserProfile = Field(default_factory=UserProfile)
 
 
 class LoginIn(BaseModel):
@@ -63,14 +63,12 @@ class LoginIn(BaseModel):
 
 
 class ResetPasswordIn(BaseModel):
-    email: str
-    password: str
+    current_password: str
+    password: str = Field(min_length=8)
 
 
 def _hash(pw: str) -> str:
-    return "pbkdf2$" + hashlib.pbkdf2_hmac(
-        "sha256", pw.encode(), b"twiggy-genie-v1", 120000
-    ).hex()
+    return hash_password(pw)
 
 
 @app.post("/api/auth/signup")
@@ -95,8 +93,6 @@ def login(body: LoginIn):
     user = store.authenticate_password_migrating(
         email,
         password,
-        _hash(password),
-        hashlib.sha256(password.encode()).hexdigest(),
     )
     if user is None:
         raise HTTPException(401, "invalid email or password")
@@ -104,13 +100,13 @@ def login(body: LoginIn):
 
 
 @app.post("/api/auth/reset-password")
-def reset_password(body: ResetPasswordIn):
-    if len(body.password) < 4:
-        raise HTTPException(400, "password must be at least 4 characters")
-    user = store.reset_password(body.email, _hash(body.password))
-    if user is None:
-        raise HTTPException(404, "email not found")
-    return {"user": user, "token": user["token"]}
+def reset_password(body: ResetPasswordIn, authorization: Optional[str] = Header(None)):
+    user = current_user(authorization)
+    if not store.change_password(user["id"], body.current_password, _hash(body.password)):
+        raise HTTPException(401, "current password is incorrect")
+    store.rotate_user_token(user["id"])
+    updated = store.get_user(user["id"])
+    return {"user": updated, "token": updated["token"]}
 
 
 def current_user(authorization: Optional[str] = Header(None)) -> dict:
@@ -127,18 +123,13 @@ def current_user(authorization: Optional[str] = Header(None)) -> dict:
 # Required contract: create a fresh user from a profile and return its MCP
 # bearer token. The token works on the MCP server AND this API.
 
-class EvalProfile(BaseModel):
-    diet: str = "veg"
-    allergens: list[str] = Field(default_factory=list)
-    city: str = "Bengaluru"
-    budget: int = 500
-    address: str = ""
+class EvalProfile(UserProfile):
+    pass
 
 
 @app.post("/api/eval/token")
 def eval_token(profile: EvalProfile):
-    prof = profile.model_dump()
-    prof["address"] = prof.get("address", "")
+    prof = profile.model_dump(exclude_none=True)
     user = store.create_user(prof, email=f"eval-{secrets.token_hex(4)}@twiggy.local")
     # The user's static token column doubles as the bearer credential.
     return {"token": user.get("token") or store.issue_token(user["id"]), "user": user}
@@ -219,7 +210,9 @@ async def chat(body: ChatIn, user: dict = Depends(current_user)):
     async def stream():
         yield f"event: session\ndata: {json.dumps({'session_id': key.split(':', 1)[1]})}\n\n"
         while True:
-            kind, payload = q.get()
+            # Do not block the ASGI event loop while the synchronous planner
+            # waits on an LLM request or the next tool call.
+            kind, payload = await asyncio.to_thread(q.get)
             if kind == "tool_call":
                 yield f"event: tool_call\ndata: {json.dumps(payload)}\n\n"
             elif kind == "text":
@@ -239,6 +232,7 @@ async def chat(body: ChatIn, user: dict = Depends(current_user)):
 
 @app.get("/api/restaurants")
 def restaurants(
+    restaurant_id: Optional[str] = None,
     city: Optional[str] = None,
     cuisine: Optional[str] = None,
     veg_only: bool = False,
@@ -257,7 +251,7 @@ def restaurants(
 ):
     return services.search_restaurants(
         user,
-        city=city, cuisine=cuisine, veg_only=veg_only, jain=jain,
+        restaurant_id=restaurant_id, city=city, cuisine=cuisine, veg_only=veg_only, jain=jain,
         max_price=max_price, min_rating=min_rating,
         max_delivery_min=max_delivery_min, diet=diet, limit=limit, offset=offset,
         spice_level=spice_max if spice_max is not None else spice_level,
@@ -280,7 +274,7 @@ def menu(
             rid,
             diet=diet or prof.get("diet"),
             exclude_allergens=prof.get("allergens") or None,
-            max_price=max_price,
+            max_price=services.effective_max_price(prof.get("budget"), max_price),
         )
     except KeyError:
         raise HTTPException(404, f"unknown restaurant {rid}")
@@ -295,21 +289,20 @@ def view_cart(user: dict = Depends(current_user)):
 
 class CartAddIn(BaseModel):
     dish_id: str
-    qty: int = 1
-    allow_cross_restaurant: bool = False
+    qty: int = Field(default=1, ge=1, le=100)
 
 
 @app.post("/api/cart/add")
 def cart_add(body: CartAddIn, user: dict = Depends(current_user)):
     try:
-        return services.add_to_cart(user, body.dish_id, body.qty, body.allow_cross_restaurant)
+        return services.add_to_cart(user, body.dish_id, body.qty)
     except (ValueError, KeyError, PermissionError) as e:
         raise HTTPException(400, str(e))
 
 
 class CartQtyIn(BaseModel):
     dish_id: str
-    qty: int
+    qty: int = Field(ge=0, le=100)
 
 
 @app.post("/api/cart/qty")
@@ -346,13 +339,18 @@ def orders_preview(user: dict = Depends(current_user)):
         raise HTTPException(400, str(e))
 
 
+class PlaceOrderIn(BaseModel):
+    confirmation_id: str = Field(min_length=1)
+    double_confirm: bool = False
+
+
 @app.post("/api/orders")
-def orders_place(body: dict, user: dict = Depends(current_user)):
+def orders_place(body: PlaceOrderIn, user: dict = Depends(current_user)):
     try:
         return services.place_order(
             user,
-            body.get("confirmation_id", ""),
-            double_confirm=bool(body.get("double_confirm", False)),
+            body.confirmation_id,
+            double_confirm=body.double_confirm,
         )
     except (ValueError, PermissionError, KeyError) as e:
         raise HTTPException(400, str(e))

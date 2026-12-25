@@ -18,13 +18,13 @@ An AI agent that plans, confirms, and places food orders through natural languag
 
 | M# | Requirement | Status |
 |----|-------------|--------|
-| M1 | Signup/login, profile (diet, allergens, city, budget) | ✅ |
-| M2 | Constrained restaurant/dish search (city, cuisine, diet, allergens, Jain, spice, price cap, headcount) | ✅ |
-| M3 | Single-use `confirmation_id` (TTL 300 s), high-value double-confirm > ₹2000, server-enforced | ✅ |
-| M4 | Cart: add/replace/quantity, clear; order placement; cancel | ✅ |
-| M5 | Order tracking: state machine, events, ETA; cancel after placement | ✅ |
-| M6 | Eval suite: 40 intents end-to-end, constraint-violation checker | ✅ (below) |
-| G1 | MCP server at `/mcp` (Streamable HTTP, bearer auth) | ✅ |
+| M1 | Signup/login, per-user cart and orders, profile (address, diet, allergens, city, budget) | ✅ |
+| M2 | Restaurant search filters, dish menus, distance-based ETA and lifecycle simulator | ✅ |
+| M3 | Typed MCP input/output schemas, per-user bearer auth, single-use confirmation ID | ✅ |
+| M4 | Natural-language ordering, clarification, multi-turn quantity and swap edits, explicit confirmation | ✅ |
+| M5 | Code-enforced diet, allergen, budget, high-value and catalogue-injection guardrails | ✅ |
+| M6 | Reproducible 40-intent eval with success, violations, tool calls, latency and cost | ✅ (below) |
+| G1 | Streamable HTTP MCP server and visible streaming tool-call trace | ✅ |
 | G2 | Preference memory: "Order my usual" from own past orders, per-user isolated | ✅ |
 | G3 | Live order tracking in chat | ✅ |
 | Bonus | Demo advance, quantity controls and catalogue-grounded refusals | ✅ partial |
@@ -40,9 +40,11 @@ python -m venv .venv
 # agent uses the deterministic offline planner — fully functional, zero cost.
 copy .env.example .env   # or: cp .env.example .env
 
-# Bootstrap the SQLite DB and start the server
-PYTHONPATH=. .venv/Scripts/python -c "from backend import services; services.bootstrap()"
-PYTHONPATH=. .venv/Scripts/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+# Start the server (the app bootstraps the SQLite DB on startup)
+# Windows:
+.venv\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+# macOS / Linux:
+.venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000` — the UI is served at `/`.
@@ -52,7 +54,7 @@ Open `http://127.0.0.1:8000` — the UI is served at `/`.
 ```bash
 cd twiggy
 docker build -t twiggy-genie .
-docker run --rm -p 8000:8000 twiggy-genie
+docker run --rm -p 8000:8000 -v twiggy-data:/app/data twiggy-genie
 ```
 
 ## REST endpoints
@@ -61,7 +63,7 @@ docker run --rm -p 8000:8000 twiggy-genie
 
 - `POST /api/auth/signup`
 - `POST /api/auth/login`
-- `POST /api/auth/reset-password`
+- `POST /api/auth/reset-password` (authenticated password change; current password required)
 - `POST /api/eval/token`
 - `GET /api/me`
 - `PUT /api/me`
@@ -93,6 +95,7 @@ docker run --rm -p 8000:8000 twiggy-genie
 | `LLM_API_KEY` | *(empty)* | OpenAI-compatible key. Empty → offline deterministic planner |
 | `LLM_BASE_URL` | `https://api.groq.com/openai/v1` | LLM endpoint |
 | `LLM_MODEL` | `llama-3.3-70b-versatile` | LLM model id |
+| `MCP_ISSUER_URL` | `http://127.0.0.1:8000` | Public origin advertised by MCP auth metadata; set to the deployed HTTPS origin |
 | `TWIGGY_DB` | `data/twiggy.db` | SQLite path |
 | `TWIGGY_DATASET` | `dataset/twiggy_genie_v1` | catalogue dir |
 | `TWIGGY_HOST` / `TWIGGY_PORT` | `0.0.0.0` / `8000` | bind address |
@@ -166,16 +169,17 @@ curl -s -X POST $BASE/mcp/ -H "Authorization: Bearer $TOKEN" \
 
 ## Evals (M6)
 
-Run the local verification suites from the repository root:
+Run the local verification suites from `twiggy/`:
 
 ```bash
-PYTHONPATH=. .venv/Scripts/python -I scripts/evals.py
-PYTHONPATH=. .venv/Scripts/python -I scripts/verify_intents.py
-PYTHONPATH=. .venv/Scripts/python scripts/verify_contracts.py
-PYTHONPATH=. .venv/Scripts/python scripts/verify_acceptance.py
-PYTHONPATH=. .venv/Scripts/python scripts/verify_catalogue_requests.py
-PYTHONPATH=. .venv/Scripts/python scripts/verify_missing_items.py
-PYTHONPATH=. .venv/Scripts/python scripts/smoke_mcp.py
+python -m scripts.evals
+python -m scripts.verify_intents
+python -m scripts.verify_contracts
+python -m scripts.verify_acceptance
+python -m scripts.verify_catalogue_requests
+python -m scripts.verify_missing_items
+python -m scripts.smoke_mcp
+python -m scripts.verify_inprocess
 ```
 
 Real results from the current code (40 intents, run against the offline planner):
@@ -184,13 +188,13 @@ Real results from the current code (40 intents, run against the offline planner)
 |--------|-------|
 | Task success | **40 / 40 (100%)** — target ≥ 25/40 met |
 | Constraint violations | **0** (diet, allergen, Jain, spice, budget, double-confirm all clean) |
-| Avg tool calls / intent | **7.05** |
-| Avg latency / intent | **typically 15–54 ms** in local fresh-DB runs |
+| Avg tool calls / intent | **4.03** |
+| Avg latency / intent | **46 ms** in the latest local fresh-DB run; varies with system load |
 | Estimated cost | **₹ 0.00 / $0.00** for local deterministic/offline runs |
 
-If `LLM_API_KEY` is set, the identical suite exercises the LLM tool-calling loop instead; the same guardrails still apply on the server side.
+Six requests have no eligible catalogue item in the requested city or under the supplied constraints. The eval counts the agent's clear request for an alternative as a safe resolved outcome, and skips synthetic order confirmations for those cases. The eval intentionally disables external LLM calls so its result stays reproducible and costs $0. The live chat can use the optional OpenAI-compatible LLM when `LLM_API_KEY` is configured; the server-side guardrails still apply.
 
-**Targeted intent verification (13/13 pass):** runs `scripts/verify_intents.py` covering biryani (Hyderabad non-veg), veg + allergen blocks, cross-restaurant refusal, high-value double-confirm, cart mutations, order lifecycle, tracking, cancellation, and swap/ladder fallbacks.
+**Targeted intent verification (13/13 pass):** run `python -m scripts.verify_intents` from `twiggy/`, covering biryani, diet/allergen filters, high-value double-confirm, cart mutations, order lifecycle, tracking and cancellation.
 
 ## Project structure
 
@@ -205,7 +209,8 @@ backend/
     models.py       # entities + constants (thresholds, TTL)
     config.py       # env-driven settings
 web/index.html      # single-page UI (fetch + SSE)
-scripts/            # evals, targeted intents, MCP smoke, acceptance, catalogue and guardrail verification
+scripts/            # sample-intent evals, API/MCP contract checks, isolated end-to-end verification
+SUBMISSION_AUDIT.md # requirement-to-evidence matrix, test report, limitations, demo guide
 Dockerfile          # local/container deployment entrypoint
 dataset/            # the twiggy_genie_v1 catalogue (JSON + CSV)
 .env.example        # documented environment template (.env* is git-ignored)
@@ -215,7 +220,7 @@ dataset/            # the twiggy_genie_v1 catalogue (JSON + CSV)
 
 ### Implemented and verified
 
-- Signup, login, reset-password, profile, and per-user bearer tokens
+- Signup, login, profile, salted PBKDF2 password hashes, and per-user bearer tokens
 - Eval-token endpoint with fresh isolated users
 - 120 restaurants / 3000 dishes loaded with integrity validation
 - Restaurant/menu search, diet/allergen, Jain, spice, headcount, price and ETA-aware filtering
@@ -226,13 +231,15 @@ dataset/            # the twiggy_genie_v1 catalogue (JSON + CSV)
 - Chat SSE, live tool traces, cart panel, order card and demo advance
 - Streamable HTTP MCP server with bearer auth
 - Docker startup support
+- In-process REST and official MCP SDK verification using an isolated temporary SQLite database
 
 ### Remaining work / limitations
 
 - Production HTTPS deployment and public hosting are not configured for a permanent URL
+- Live signed-in browser walkthrough remains unverified; the app is at its sign-in screen and requires the user to sign in manually before UI ordering can be exercised
 - Voice in/out, Hinglish-specific handling, weather/time suggestions and group sharing are not implemented
-- Public password reset is not ownership-verified and should be replaced before production
-- Static bearer tokens do not expire or support server-side logout/revocation
+- Authenticated password changes rotate the account token; email-based account recovery is not configured
+- Static bearer tokens do not expire; password changes rotate the account token
 - The database is SQLite by default; PostgreSQL or another hosted database is not yet configured
 - Voice, live LLM cost telemetry, and tax calculation are not implemented
 - Restaurant/menu `budget` is a profile constraint and shared per-dish guard; it is not a transaction-total tax engine

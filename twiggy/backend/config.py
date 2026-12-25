@@ -21,5 +21,9 @@ LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.groq.com/openai/v1")
 LLM_MODEL = os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")
 
+# Public base URL advertised by MCP auth metadata. Set this to the deployed
+# origin when the service is not running locally.
+MCP_ISSUER_URL = os.environ.get("MCP_ISSUER_URL", "http://127.0.0.1:8000").rstrip("/")
+
 # CORS for the Genie web app
 CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*")

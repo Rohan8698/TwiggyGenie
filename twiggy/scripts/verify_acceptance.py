@@ -18,6 +18,7 @@ def main():
         config.DB_PATH = os.path.join(temp_dir, "acceptance.db")
         os.environ["LLM_API_KEY"] = ""
         config.LLM_API_KEY = ""
+        agent.LLM_API_KEY = ""
         services.bootstrap()
 
         user = Store().create_user({
@@ -54,7 +55,13 @@ def main():
         if first.get("pending_confirm") or services.cart_preview(user).get("items"):
             edited = agent.run_agent(user, "make it two", quantity)
             cart = services.cart_preview(user)
-            ok &= check("make_it_two", bool(cart["items"] and cart["items"][0]["qty"] == 2), str(cart["items"]))
+            ok &= check(
+                "make_it_two_and_reconfirm",
+                bool(cart["items"] and cart["items"][0]["qty"] == 2)
+                and edited.get("pending_confirm") is True
+                and "confirm to place" in edited.get("summary", "").lower(),
+                str({"cart": cart["items"], "summary": edited.get("summary")}),
+            )
 
         cart = services.cart_preview(user)
         if cart["items"]:

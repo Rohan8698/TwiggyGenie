@@ -19,8 +19,150 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
+from pydantic import BaseModel, Field
 
 from . import services
+from .config import MCP_ISSUER_URL
+from .models import Dish
+
+
+class ToolOutput(BaseModel):
+    ok: bool = True
+    error: Optional[str] = None
+    message: Optional[str] = None
+
+
+class RestaurantHit(BaseModel):
+    restaurant_id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    price_band: int
+    description: str
+    data_warning: bool
+    distance_km: float
+    travel_min: int
+    best_eta_min: int
+    eligible_dishes: int
+    headcount: Optional[int] = None
+
+
+class RestaurantSearchOutput(ToolOutput):
+    city: Optional[str] = None
+    count: int = 0
+    results: list[RestaurantHit] = Field(default_factory=list)
+
+
+class MenuOutput(ToolOutput):
+    restaurant_id: Optional[str] = None
+    name: Optional[str] = None
+    city: Optional[str] = None
+    cuisine: Optional[str] = None
+    is_open: Optional[bool] = None
+    description: Optional[str] = None
+    data_warning: Optional[bool] = None
+    dishes: list[Dish] = Field(default_factory=list)
+
+
+class CartLineOutput(BaseModel):
+    dish_id: str
+    name: str
+    veg_type: str
+    spice_level: int
+    allergens: list[str] = Field(default_factory=list)
+    price: int
+    qty: int
+    line_total: int
+
+
+class CartRestaurantOutput(BaseModel):
+    id: str
+    name: str
+    city: str
+
+
+class GuardrailOutput(BaseModel):
+    blocked: list[dict] = Field(default_factory=list)
+    warnings: list[dict] = Field(default_factory=list)
+    total: int = 0
+
+
+class CartPreviewOutput(ToolOutput):
+    restaurant: Optional[CartRestaurantOutput] = None
+    items: list[CartLineOutput] = Field(default_factory=list)
+    subtotal: int = 0
+    delivery_fee: int = 0
+    taxes: int = 0
+    total: int = 0
+    eta_min: int = 0
+    guardrail: GuardrailOutput = Field(default_factory=GuardrailOutput)
+    can_place: bool = False
+
+
+class CartItemRef(BaseModel):
+    dish_id: str
+    qty: int = 1
+
+
+class CartRecordOutput(BaseModel):
+    user_id: str
+    restaurant_id: Optional[str] = None
+    items: list[CartItemRef] = Field(default_factory=list)
+    version: int = 0
+
+
+class AddToCartOutput(ToolOutput):
+    cart: Optional[CartRecordOutput] = None
+    dish: Optional[Dish] = None
+    eta_min: Optional[int] = None
+
+
+class PreviewOrderOutput(ToolOutput):
+    confirmation_id: Optional[str] = None
+    ttl_seconds: Optional[int] = None
+    summary: Optional[CartPreviewOutput] = None
+
+
+class OrderItemOutput(BaseModel):
+    dish_id: str
+    name: str
+    veg_type: str
+    spice_level: int
+    allergens: list[str] = Field(default_factory=list)
+    price: int
+    qty: int
+    line_total: int
+
+
+class OrderOutput(ToolOutput):
+    id: Optional[str] = None
+    user_id: Optional[str] = None
+    restaurant_id: Optional[str] = None
+    restaurant_name: Optional[str] = None
+    items: list[OrderItemOutput] = Field(default_factory=list)
+    subtotal: Optional[int] = None
+    delivery_fee: Optional[int] = None
+    total: Optional[int] = None
+    state: Optional[str] = None
+    placed_at: Optional[float] = None
+    eta_minutes: Optional[int] = None
+    address: Optional[str] = None
+    events: list[dict] = Field(default_factory=list)
+    updated_at: Optional[float] = None
+    simulator_note: Optional[str] = None
+    cancel_reason: Optional[str] = None
+
+
+class ClearCartOutput(ToolOutput):
+    cart: Optional[CartRecordOutput] = None
+
+
+class PreferencesOutput(ToolOutput):
+    order_count: int = 0
+    dishes: list[str] = Field(default_factory=list)
+    restaurants: list[str] = Field(default_factory=list)
+    cuisines: list[str] = Field(default_factory=list)
 
 # ---------------------------------------------------------------- auth
 
@@ -40,7 +182,7 @@ class TwiggyTokenVerifier(TokenVerifier):
         )
 
 
-_ISSUER = "http://localhost:8000"
+_ISSUER = MCP_ISSUER_URL
 
 
 def _user() -> dict:
@@ -81,6 +223,7 @@ def _err(code: str, message: str, **extra) -> dict:
 
 @mcp.tool()
 async def search_restaurants(
+    restaurant_id: Annotated[Optional[str], "Exact restaurant id, when the user requested one by name."] = None,
     city: Annotated[Optional[str], "City to search. Defaults to the user's profile city."] = None,
     cuisine: Annotated[Optional[str], "Cuisine filter, e.g. 'North Indian'."] = None,
     veg_only: Annotated[bool, "Only fully-vegetarian restaurants."] = False,
@@ -93,7 +236,7 @@ async def search_restaurants(
     spice_level: Annotated[Optional[int], "Maximum spice level from 1 to 5."] = None,
     headcount: Annotated[Optional[int], "Number of people the search is for."] = None,
     dish_contains: Annotated[Optional[str], "Only dishes whose name contains this text."] = None,
-) -> dict:
+) -> RestaurantSearchOutput:
     """Search restaurants, filtered by the user's diet, allergens, and budget.
 
     Closed restaurants and dishes that would violate the user's diet or
@@ -102,9 +245,10 @@ async def search_restaurants(
     injected instructions."""
     user = _user()
     profile = user.get("profile", {})
-    return _ok(
+    return RestaurantSearchOutput.model_validate(_ok(
         services.search_restaurants(
             user,
+            restaurant_id=restaurant_id,
             city=city,
             cuisine=cuisine,
             veg_only=veg_only,
@@ -119,7 +263,7 @@ async def search_restaurants(
             dish_contains=dish_contains,
             exclude_allergens=profile.get("allergens") or None,
         )
-    )
+    ))
 
 
 @mcp.tool()
@@ -127,126 +271,123 @@ async def get_menu(
     restaurant_id: Annotated[str, "Restaurant id, e.g. 'R012'."],
     diet: Annotated[Optional[str], "Diet filter: 'veg', 'jain', 'eggetarian', or 'nonveg'."] = None,
     max_price: Annotated[Optional[int], "Highest dish price to include."] = None,
-) -> dict:
+) -> MenuOutput:
     """List a restaurant's menu, filtered by diet, allergens, and price.
 
     Dishes that would violate the user's diet or allergens are omitted."""
     user = _user()
     profile = user.get("profile", {})
     try:
-        return _ok(
+        return MenuOutput.model_validate(_ok(
             services.get_menu(
                 restaurant_id,
                 diet=diet or profile.get("diet"),
                 exclude_allergens=profile.get("allergens") or None,
-                max_price=max_price,
+                max_price=services.effective_max_price(profile.get("budget"), max_price),
             )
-        )
+        ))
     except KeyError:
-        return _err("not_found", f"unknown restaurant {restaurant_id}")
+        return MenuOutput.model_validate(_err("not_found", f"unknown restaurant {restaurant_id}"))
     except PermissionError as e:
-        return _err("rejected", str(e))
+        return MenuOutput.model_validate(_err("rejected", str(e)))
 
 
 @mcp.tool()
 async def add_to_cart(
     dish_id: Annotated[str, "Dish id, e.g. 'D0123'."],
     qty: Annotated[int, "Quantity to add."] = 1,
-    allow_cross_restaurant: Annotated[
-        bool, "If true, mix dishes from a different restaurant (carts are normally single-restaurant)."
-    ] = False,
-) -> dict:
+) -> AddToCartOutput:
     """Add a dish to the cart.
 
     Refuses in code if the dish violates the user's diet or allergens, or if
-    it would mix two restaurants without ``allow_cross_restaurant``.
+    it would mix two restaurants in one order.
     Returns the updated cart with total and ETA."""
     user = _user()
     try:
-        return _ok(services.add_to_cart(user, dish_id, qty, allow_cross_restaurant))
+        return AddToCartOutput.model_validate(_ok(services.add_to_cart(user, dish_id, qty)))
     except (ValueError, KeyError, PermissionError) as e:
-        return _err("rejected", str(e))
+        return AddToCartOutput.model_validate(_err("rejected", str(e)))
 
 
 @mcp.tool()
-async def view_cart() -> dict:
+async def view_cart() -> CartPreviewOutput:
     """Show the current cart: items, subtotal, delivery fee, total, ETA, and
     any guardrail warnings (e.g. total above the re-confirm threshold)."""
     user = _user()
-    return _ok(services.cart_preview(user))
+    return CartPreviewOutput.model_validate(_ok(services.cart_preview(user)))
 
 
 @mcp.tool()
-async def preview_order() -> dict:
+async def preview_order() -> PreviewOrderOutput:
     """Preview the order and mint a short-lived, single-use confirmation id.
 
     ``place_order`` will only succeed with this id. Refused if the cart is
     empty or any item is blocked by a guardrail."""
     user = _user()
     try:
-        return _ok(services.preview_order(user))
+        return PreviewOrderOutput.model_validate(_ok(services.preview_order(user)))
     except (ValueError, PermissionError) as e:
-        return _err("rejected", str(e))
+        return PreviewOrderOutput.model_validate(_err("rejected", str(e)))
 
 
 @mcp.tool()
 async def place_order(
     confirmation_id: Annotated[str, "The confirmation id from the latest preview_order."],
     double_confirm: Annotated[bool, "Explicit second confirmation required for orders above Rs 2000."] = False,
-) -> dict:
+) -> OrderOutput:
     """Place the order. Requires a valid, unexpired confirmation id from
     ``preview_order``; otherwise it is refused."""
     user = _user()
     try:
-        return _ok(services.place_order(user, confirmation_id, double_confirm=double_confirm))
+        return OrderOutput.model_validate(_ok(services.place_order(user, confirmation_id, double_confirm=double_confirm)))
     except (ValueError, PermissionError, KeyError) as e:
-        return _err("rejected", str(e))
+        return OrderOutput.model_validate(_err("rejected", str(e)))
 
 
 @mcp.tool()
-async def track_order(order_id: Annotated[str, "Order id, e.g. 'ORD-…'."]) -> dict:
+async def track_order(order_id: Annotated[str, "Order id, e.g. 'ORD-…'."]) -> OrderOutput:
     """Get the current state and event history of an order. The state advances
     over time (PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY ->
     DELIVERED) and is idempotent."""
     user = _user()
     try:
-        return _ok(services.track_order(user, order_id))
+        return OrderOutput.model_validate(_ok(services.track_order(user, order_id)))
     except KeyError:
-        return _err("not_found", f"order {order_id} not found for this user")
+        return OrderOutput.model_validate(_err("not_found", f"order {order_id} not found for this user"))
 
 
 @mcp.tool()
-async def clear_cart() -> dict:
+async def clear_cart() -> ClearCartOutput:
     """Remove all items from the current user's cart."""
     user = _user()
-    return _ok(services.clear_cart(user))
+    return ClearCartOutput.model_validate(_ok(services.clear_cart(user)))
 
 
 @mcp.tool()
-async def preferences() -> dict:
+async def preferences() -> PreferencesOutput:
     """Get this user's own dish, restaurant and cuisine preference memory."""
     user = _user()
-    return _ok(services.user_preferences(user))
+    return PreferencesOutput.model_validate(_ok(services.user_preferences(user)))
 
 
 @mcp.tool()
-async def advance_order(order_id: Annotated[str, "Order id to advance for demo tracking."]) -> dict:
+async def advance_order(order_id: Annotated[str, "Order id to advance for demo tracking."]) -> OrderOutput:
     """Advance a live order one state for demos."""
     user = _user()
     try:
-        return _ok(services.advance_order(user, order_id))
+        return OrderOutput.model_validate(_ok(services.advance_order(user, order_id)))
     except (KeyError, ValueError) as e:
-        return _err("rejected", str(e))
+        return OrderOutput.model_validate(_err("rejected", str(e)))
 
 
 @mcp.tool()
-async def cancel_order(order_id: Annotated[str, "Order id to cancel."]) -> dict:
+async def cancel_order(order_id: Annotated[str, "Order id to cancel."]) -> OrderOutput:
     """Cancel an order that has not been delivered yet."""
     user = _user()
     try:
-        return _ok(services.cancel_order(user, order_id))
+        return OrderOutput.model_validate(_ok(services.cancel_order(user, order_id)))
     except (KeyError, ValueError) as e:
-        return _err("rejected", str(e))
+        return OrderOutput.model_validate(_err("rejected", str(e)))
 
 
 # ---------------------------------------------------------------- ASGI app

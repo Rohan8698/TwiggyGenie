@@ -7,7 +7,7 @@ import uuid
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # ---------------------------------------------------------------- constants
 
@@ -87,12 +87,51 @@ class Dish(BaseModel):
 
 class UserProfile(BaseModel):
     diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
-    allergens: list[str] = []
+    allergens: list[str] = Field(default_factory=list)
     city: str = "Bengaluru"
-    budget: int = 500
+    budget: int = Field(default=500, ge=0)
     address: str = ""
-    lat: Optional[float] = None
-    lng: Optional[float] = None
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lng: Optional[float] = Field(default=None, ge=-180, le=180)
+
+    @field_validator("city")
+    @classmethod
+    def normalize_city(cls, value: str) -> str:
+        value = value.strip()
+        match = next((city for city in CITIES if city.casefold() == value.casefold()), None)
+        if match is None:
+            raise ValueError("city must be one of: " + ", ".join(CITIES))
+        return match
+
+    @field_validator("allergens")
+    @classmethod
+    def normalize_allergens(cls, values: list[str]) -> list[str]:
+        aliases = {
+            "peanuts": "peanut",
+            "prawns": "shellfish",
+            "prawn": "shellfish",
+            "shrimp": "shellfish",
+            "crab": "shellfish",
+            "lobster": "shellfish",
+            "tree nuts": "tree_nut",
+            "tree-nuts": "tree_nut",
+            "nuts": "tree_nut",
+            "milk": "dairy",
+            "lactose": "dairy",
+            "wheat": "gluten",
+            "soya": "soy",
+            "soybean": "soy",
+            "eggs": "egg",
+        }
+        normalized = []
+        for value in values:
+            key = str(value).strip().casefold().replace("_", " ")
+            if not key:
+                continue
+            canonical = aliases.get(key, key.replace(" ", "_"))
+            if canonical not in normalized:
+                normalized.append(canonical)
+        return normalized
 
 
 class User(BaseModel):
@@ -176,15 +215,31 @@ def diet_allowed(dish: Dish, diet: str) -> bool:
 
 def allergen_hits(dish: Dish, allergens: list[str]) -> list[str]:
     """Allergens of *dish* that the user is allergic to (normalised)."""
-    wanted = {a.strip().lower() for a in allergens}
-    have = {a.strip().lower() for a in dish.allergens}
-    hits = wanted & have
-    # close synonyms so "tree nuts" matches "tree_nut"
-    aliases = {"tree nuts": "tree_nut", "nuts": "tree_nut"}
-    for w in wanted:
-        if aliases.get(w) in have:
-            hits.add(w)
-    return sorted(hits)
+    aliases = {
+        "peanuts": "peanut",
+        "prawns": "shellfish",
+        "prawn": "shellfish",
+        "shrimp": "shellfish",
+        "crab": "shellfish",
+        "lobster": "shellfish",
+        "tree nuts": "tree_nut",
+        "tree-nuts": "tree_nut",
+        "nuts": "tree_nut",
+        "milk": "dairy",
+        "lactose": "dairy",
+        "wheat": "gluten",
+        "soya": "soy",
+        "soybean": "soy",
+        "eggs": "egg",
+    }
+
+    def canonical(value: str) -> str:
+        key = value.strip().casefold().replace("_", " ")
+        return aliases.get(key, key.replace(" ", "_"))
+
+    wanted = {canonical(a) for a in allergens}
+    have = {canonical(a) for a in dish.allergens}
+    return sorted(wanted & have)
 
 
 def check_cart(cart: Cart, user: User, menu: dict[str, Dish]) -> dict:

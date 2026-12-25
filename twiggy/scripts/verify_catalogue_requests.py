@@ -13,6 +13,7 @@ def main():
         config.DB_PATH = os.path.join(temp_dir, "catalogue.db")
         os.environ["LLM_API_KEY"] = ""
         config.LLM_API_KEY = ""
+        agent.LLM_API_KEY = ""
         services.bootstrap()
 
         cases = [
