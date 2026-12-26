@@ -23,6 +23,24 @@ def main():
         config.DB_PATH = os.path.join(temp_dir, "contract.db")
         services.bootstrap()
         ok = True
+        ok &= check(
+            "mcp_origin_uses_vercel_production_domain",
+            config.resolve_mcp_issuer_url({
+                "VERCEL_PROJECT_PRODUCTION_URL": "twiggy-one-pi.vercel.app",
+                "VERCEL_URL": "twiggy-preview-hash.vercel.app",
+            }) == "https://twiggy-one-pi.vercel.app",
+        )
+        ok &= check(
+            "mcp_origin_allows_explicit_override",
+            config.resolve_mcp_issuer_url({
+                "MCP_ISSUER_URL": "https://orders.example.test/",
+                "VERCEL_PROJECT_PRODUCTION_URL": "twiggy-one-pi.vercel.app",
+            }) == "https://orders.example.test",
+        )
+        ok &= check(
+            "mcp_origin_keeps_localhost_default",
+            config.resolve_mcp_issuer_url({}) == "http://127.0.0.1:8000",
+        )
 
         user = Store().create_user({
             "diet": "veg", "allergens": [], "city": "Hyderabad",
