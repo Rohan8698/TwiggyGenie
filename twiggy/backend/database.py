@@ -271,7 +271,7 @@ class Store:
                 """INSERT INTO carts (user_id, restaurant_id, items, version)
                    VALUES (?,?,?,1)
                    ON CONFLICT(user_id) DO UPDATE SET restaurant_id=excluded.restaurant_id,
-                   items=excluded.items, version=version+1""",
+                   items=excluded.items, version=carts.version+1""",
                 (user_id, restaurant_id, json.dumps(items)),
             )
             version = (
