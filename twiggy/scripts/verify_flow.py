@@ -56,7 +56,7 @@ def check(name, cond):
 # 1. signup
 status, data = api("POST", "/api/auth/signup", {
     "email": EMAIL, "password": "pass1234",
-    "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru", "budget": 1000, "address": "1st Main"},
+    "profile": {"diet": "veg", "allergens": [], "city": "Hyderabad", "budget": 1000, "address": "1st Main"},
 })
 check("signup 200", status == 200)
 token = data["token"]
@@ -67,7 +67,7 @@ st, c = api("GET", "/api/cart", token=token)
 check("empty cart", st == 200 and c["items"] == [])
 
 # 3. chat: order a non-veg dish under budget
-out = chat_stream("order 2 chicken biryani under 800", None, token)
+out = chat_stream("order 2 paneer biryani under 800", None, token)
 check("got text response", out["text"] is not None)
 text = out["text"]
 print("  assistant text:", str(text)[:200])
