@@ -132,6 +132,24 @@ def main():
         finally:
             agent.LLM_API_KEY, agent.llm_chat = old_key, old_llm_chat
 
+        greeting_calls = []
+        old_key, old_llm_chat = agent.LLM_API_KEY, agent.llm_chat
+        try:
+            agent.LLM_API_KEY = "contract-test-key"
+            agent.llm_chat = lambda *_args: (greeting_calls.append(1), {"content": "unexpected"})[1]
+            greeting_session = agent.AgentSession(llm_user)
+            greeting = agent.run_agent(llm_user, "hi", greeting_session)
+            greeting_cart = services.cart_preview(llm_user)
+            ok &= check(
+                "greeting_bypasses_llm_and_preserves_existing_cart",
+                not greeting_calls and not greeting.get("tool_calls")
+                and greeting_cart.get("items") == cart_before.get("items")
+                and "what would you like to eat" in greeting.get("summary", "").lower(),
+                greeting.get("summary", ""),
+            )
+        finally:
+            agent.LLM_API_KEY, agent.llm_chat = old_key, old_llm_chat
+
         services.clear_cart(llm_user)
         old_key = agent.LLM_API_KEY
         try:

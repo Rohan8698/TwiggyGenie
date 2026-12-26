@@ -100,6 +100,24 @@ async def main_async() -> int:
 
                     cart0 = await client.get("/api/cart", headers=auth)
                     ok &= check("cart_starts_empty", cart0.status_code == 200 and not cart0.json()["items"])
+
+                    greeting = await client.post(
+                        "/api/chat", headers=auth,
+                        json={"message": "hi", "session_id": "greeting-empty-check"},
+                    )
+                    greeting_events = parse_sse(greeting.text)
+                    greeting_text = next(
+                        (payload for kind, payload in greeting_events if kind == "text"), {}
+                    )
+                    greeting_cart = (await client.get("/api/cart", headers=auth)).json()
+                    ok &= check(
+                        "chat_greeting_asks_without_adding_a_dish",
+                        greeting.status_code == 200 and greeting_cart.get("items") == []
+                        and not greeting_text.get("tool_calls")
+                        and "what would you like to eat" in greeting_text.get("summary", "").lower(),
+                        greeting_text.get("summary", ""),
+                    )
+
                     dish = menu.json()["dishes"][0]
                     added = await client.post(
                         "/api/cart/add", headers=auth,
@@ -210,6 +228,24 @@ async def main_async() -> int:
                             (payload for kind, payload in first_preview_events if kind == "text"), {}
                         )
                         cart_before_decline = (await client.get("/api/cart", headers=auth)).json()
+                        greeted_pending = await client.post(
+                            "/api/chat", headers=auth,
+                            json={"message": "hello", "session_id": "decline-confirmation-check"},
+                        )
+                        greeted_pending_events = parse_sse(greeted_pending.text)
+                        greeted_pending_text = next(
+                            (payload for kind, payload in greeted_pending_events if kind == "text"), {}
+                        )
+                        cart_after_greeting = (await client.get("/api/cart", headers=auth)).json()
+                        ok &= check(
+                            "chat_greeting_preserves_pending_preview",
+                            greeted_pending.status_code == 200
+                            and greeted_pending_text.get("pending_confirm") is True
+                            and not greeted_pending_text.get("tool_calls")
+                            and cart_after_greeting.get("items") == cart_before_decline.get("items")
+                            and "preview is ready" in greeted_pending_text.get("summary", "").lower(),
+                            greeted_pending_text.get("summary", ""),
+                        )
                         declined = await client.post(
                             "/api/chat", headers=auth,
                             json={"message": "no", "session_id": "decline-confirmation-check"},

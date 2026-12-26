@@ -415,6 +415,10 @@ _VAGUE = re.compile(
     r"|i'?m\s*not\s*sure|don'?t\s*know)\b",
     re.I,
 )
+_GREETING = re.compile(
+    r"^(?:hi|hello|hey|hiya|good morning|good afternoon|good evening|how are you)[.!?,\s]*$",
+    re.I,
+)
 _CONFIRM = re.compile(
     r"^(yes|yeah|y|sure|ok(ay)?|confirm(ation)?|place( it| the order)?|do it|go( ahead)?)\b", re.I
 )
@@ -888,6 +892,26 @@ def _for_people(text: str) -> Optional[int]:
     return _FOR_WORDS.get(token) if not token.isdigit() else int(token)
 
 
+def _greeting_result(session: AgentSession, pending: bool, message: str) -> dict:
+    """Handle small talk without searching the menu or changing the cart."""
+    if pending:
+        summary = "Hi! Your cart preview is ready. Say yes to place it, or tell me what you'd like to change."
+    else:
+        summary = "Hi! What would you like to eat today? Tell me a dish or cuisine, and any budget or dietary needs."
+    session.ambiguous = not pending
+    session.history.extend([
+        {"role": "user", "content": message},
+        {"role": "assistant", "content": summary},
+    ])
+    return {
+        "summary": summary,
+        "clarifying": not pending,
+        "question": True,
+        "pending_confirm": pending,
+        "tool_calls": [],
+    }
+
+
 def plan_fallback(user: dict, session: AgentSession, text: str) -> dict:
     """Deterministic planner used when no LLM key is configured.
 
@@ -902,6 +926,10 @@ def plan_fallback(user: dict, session: AgentSession, text: str) -> dict:
     allergens = prof.get("allergens") or []
 
     session.ambiguous = False
+
+    if _GREETING.fullmatch(msg):
+        pending = bool(session.pending_summary or session.confirmation_id or session.pending_high)
+        return _greeting_result(session, pending, msg)
 
     # 1) Cancel an active order.
     if session.last_order_id and _CANCEL.search(msg):
@@ -1314,6 +1342,12 @@ def run_agent(user: dict, message: str, session: Optional[AgentSession] = None) 
             {"role": "assistant", "content": summary},
         ])
         return {"summary": summary, "pending_confirm": False, "tool_calls": []}
+
+    # Don't send greetings to either planner: a short "hi" can otherwise be
+    # treated as an underspecified search and add an arbitrary dish (for
+    # example Fish Fry) to the user's cart.
+    if _GREETING.fullmatch(text):
+        return _greeting_result(session, pending, text)
 
     # Any new request supersedes the previous quote. The planner may establish
     # a fresh pending preview during this turn if it changes or replaces the cart.
