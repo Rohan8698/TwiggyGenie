@@ -265,8 +265,8 @@ dataset/            # the twiggy_genie_v1 catalogue (JSON + CSV)
 
 ## AI usage log
 
-- Claude Code (Opus 4.5) generated the backend agent loop, guardrail code, UI, docs, and eval harness; the catalogue dataset was provided with the competition.
+- Claude Code and GitHub Copilot were used as development assistants for implementation, debugging, and documentation. The catalogue dataset was provided with the competition.
 - The runtime LLM integration is optional and uses an OpenAI-compatible endpoint. The checked-in eval numbers come from the deterministic in-repo planner and do not depend on an external model or API key.
 
 ---
-Generated with Claude Code.
+AI assistance: Claude Code and GitHub Copilot.

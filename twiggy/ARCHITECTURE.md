@@ -2,11 +2,11 @@
 
 ## Current handoff status
 
-The project is runnable locally at `http://127.0.0.1:8000` with SQLite. When `DATABASE_URL` is set, the persistence layer uses PostgreSQL for hosted deployment. The Streamable HTTP MCP server exposes typed input and output schemas for `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `clear_cart`, `preferences`, `advance_order`, and `cancel_order`.
+The app runs locally at `http://127.0.0.1:8000` with SQLite and is deployed at [twiggy-one-pi.vercel.app](https://twiggy-one-pi.vercel.app/) with PostgreSQL. The Streamable HTTP MCP server exposes typed input and output schemas for `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `clear_cart`, `preferences`, `advance_order`, and `cancel_order`.
 
 Implemented: salted password auth and profile, catalogue search, cart mutations, atomic confirmation consumption, preference memory, chat SSE, order SSE/polling, demo advance, Docker health checks, and isolated local eval scripts.
 
-Not implemented or not yet verified: public HTTPS deployment and live PostgreSQL integration. Voice, group orders, and weather/time/voice bonuses are not implemented.
+Production health, bearer authentication, typed MCP tools, preview/confirmation, and a simulated place/track/cancel flow were verified against the live deployment on 2026-12-26. Voice, group orders, and weather/time suggestions are optional bonuses and are not implemented.
 
 ## System diagram
 
@@ -42,6 +42,27 @@ flowchart LR
 ```
 
 One process, one store. The web UI, REST/SSE chat endpoint, and MCP server call the **same `services` layer**. This is the main trust boundary: authentication and commerce mutation checks remain server-side even when chat or MCP calls are used.
+
+## Data model
+
+The store keeps ownership and lifecycle fields relational, with JSON snapshots for user profiles and changing item/event payloads:
+
+| Table | Key fields | Purpose |
+|---|---|---|
+| `users` | `id`, unique `email`, `password_hash`, `profile` | Account and diet, allergy, city, budget, and address profile |
+| `auth_tokens` | `token`, `user_id`, `created_at` | Bearer-token lookup for API and MCP requests |
+| `carts` | `user_id` (primary key), `restaurant_id`, `items`, `version` | One isolated cart per user; item quantities and version support edit detection |
+| `confirmations` | `id`, `user_id`, `payload`, `created_at`, `expires_at`, `used` | Short-lived single-use authorization tied to a user and cart snapshot |
+| `orders` | `id`, `user_id`, restaurant, item snapshot, totals, state, ETA, events | User-owned order history and simulated lifecycle |
+
+The 120 restaurants and 3,000 dishes are read from the bundled dataset files. They are catalogue data, not mutable order records. The database stores the selected dish snapshots in carts and orders so later catalogue changes do not rewrite an existing order.
+
+## Data and storage trade-offs
+
+- SQLite makes local setup and isolated tests simple; the same store methods use PostgreSQL for Vercel. This keeps the demo deployable without maintaining two commerce implementations.
+- Profiles, cart items, and order events use JSON because those payloads vary and are read/written as snapshots. Ownership, totals, status, expiry, and single-use confirmation flags remain explicit columns for validation and atomic updates.
+- The catalogue is bundled and read-only at runtime. This suits the fixed challenge dataset but would need an admin/import workflow for a live restaurant marketplace.
+- The order lifecycle is simulated and has no payment or delivery-provider integration. It demonstrates state transitions and tracking without claiming to dispatch a real delivery.
 
 ## Why `confirmation_id` is enforced in server code, not in the prompt
 
