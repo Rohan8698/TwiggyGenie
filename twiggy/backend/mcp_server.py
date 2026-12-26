@@ -19,10 +19,15 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
 
 from . import services
-from .config import MCP_ISSUER_URL
+from .config import (
+    MCP_ISSUER_URL,
+    resolve_mcp_allowed_hosts,
+    resolve_mcp_allowed_origins,
+)
 from .models import Dish
 
 
@@ -207,6 +212,11 @@ mcp = FastMCP(
     stateless_http=True,
     json_response=True,
     streamable_http_path="/",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=resolve_mcp_allowed_hosts(),
+        allowed_origins=resolve_mcp_allowed_origins(),
+    ),
 )
 
 

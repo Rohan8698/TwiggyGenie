@@ -41,6 +41,27 @@ def main():
             "mcp_origin_keeps_localhost_default",
             config.resolve_mcp_issuer_url({}) == "http://127.0.0.1:8000",
         )
+        mcp_hosts = config.resolve_mcp_allowed_hosts({
+            "MCP_ISSUER_URL": "https://twiggy-one-pi.vercel.app",
+            "VERCEL_URL": "twiggy-deployment.vercel.app",
+        })
+        ok &= check(
+            "mcp_transport_allows_stable_and_deployment_hosts",
+            "twiggy-one-pi.vercel.app" in mcp_hosts
+            and "twiggy-deployment.vercel.app" in mcp_hosts
+            and "127.0.0.1:*" in mcp_hosts,
+            str(mcp_hosts),
+        )
+        mcp_origins = config.resolve_mcp_allowed_origins({
+            "MCP_ISSUER_URL": "https://twiggy-one-pi.vercel.app",
+            "VERCEL_URL": "twiggy-deployment.vercel.app",
+        })
+        ok &= check(
+            "mcp_transport_allows_matching_origins",
+            "https://twiggy-one-pi.vercel.app" in mcp_origins
+            and "https://twiggy-deployment.vercel.app" in mcp_origins,
+            str(mcp_origins),
+        )
 
         user = Store().create_user({
             "diet": "veg", "allergens": [], "city": "Hyderabad",

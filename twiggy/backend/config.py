@@ -2,6 +2,7 @@
 same code runs locally and on a hosted link."""
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -42,6 +43,38 @@ def resolve_mcp_issuer_url(environ: dict[str, str] | None = None) -> str:
         return host.rstrip("/")
 
     return "http://127.0.0.1:8000"
+
+
+def resolve_mcp_allowed_hosts(environ: dict[str, str] | None = None) -> list[str]:
+    """Return exact MCP Host headers for local and Vercel request domains.
+
+    Vercel can forward requests to a deployment-specific hostname while the
+    public issuer remains the stable project domain, so both are allowed.
+    """
+    env = os.environ if environ is None else environ
+    hosts = {"127.0.0.1:*", "localhost:*", "[::1]:*"}
+    for key in ("MCP_ISSUER_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"):
+        value = env.get(key, "").strip().rstrip("/")
+        if not value:
+            continue
+        parsed = urlsplit(value if "://" in value else f"https://{value}")
+        if parsed.netloc:
+            hosts.add(parsed.netloc.lower())
+    return sorted(hosts)
+
+
+def resolve_mcp_allowed_origins(environ: dict[str, str] | None = None) -> list[str]:
+    """Match browser origins to the same public domains accepted as Hosts."""
+    env = os.environ if environ is None else environ
+    origins = {"http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"}
+    for key in ("MCP_ISSUER_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"):
+        value = env.get(key, "").strip().rstrip("/")
+        if not value:
+            continue
+        parsed = urlsplit(value if "://" in value else f"https://{value}")
+        if parsed.netloc:
+            origins.add(f"{parsed.scheme.lower()}://{parsed.netloc.lower()}")
+    return sorted(origins)
 
 
 # FastMCP validates the Host header against this origin. The Vercel system
