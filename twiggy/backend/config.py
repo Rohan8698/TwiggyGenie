@@ -5,9 +5,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
-DATA_DIR.mkdir(exist_ok=True)
 
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 DB_PATH = os.environ.get("TWIGGY_DB", str(DATA_DIR / "twiggy.db"))
+if not DATABASE_URL:
+    DATA_DIR.mkdir(exist_ok=True)
 
 # Dataset location: repo-bundled copy by default, overridable for testing.
 DATASET_DIR = os.environ.get("TWIGGY_DATASET", str(ROOT / "dataset" / "twiggy_genie_v1"))

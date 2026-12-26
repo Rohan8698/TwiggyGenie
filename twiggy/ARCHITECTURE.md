@@ -2,11 +2,11 @@
 
 ## Current handoff status
 
-The project is runnable locally at `http://127.0.0.1:8000` with SQLite. The Streamable HTTP MCP server exposes typed input and output schemas for `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `clear_cart`, `preferences`, `advance_order`, and `cancel_order`.
+The project is runnable locally at `http://127.0.0.1:8000` with SQLite. When `DATABASE_URL` is set, the persistence layer uses PostgreSQL for hosted deployment. The Streamable HTTP MCP server exposes typed input and output schemas for `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `clear_cart`, `preferences`, `advance_order`, and `cancel_order`.
 
 Implemented: salted password auth and profile, catalogue search, cart mutations, atomic confirmation consumption, preference memory, chat SSE, order SSE/polling, demo advance, Docker health checks, and isolated local eval scripts.
 
-Not implemented: public HTTPS deployment, hosted database, voice, group orders, and weather/time/voice bonuses.
+Not implemented or not yet verified: public HTTPS deployment and live PostgreSQL integration. Voice, group orders, and weather/time/voice bonuses are not implemented.
 
 ## System diagram
 
@@ -22,7 +22,7 @@ flowchart LR
         SVC[services.py<br/>search/pick · cart ·<br/>confirm · place · track]
         GRD[Guardrails in code<br/>allergen/diet · budget cap ·<br/>high-value double-confirm]
         MCPM[/mcp/<br/>FastMCP streamable-HTTP<br/>bearer auth/]
-        STORE[(SQLite<br/>users · carts · orders · confirmations)]
+        STORE[(SQLite locally / PostgreSQL hosted<br/>users · carts · orders · confirmations)]
         CAT[Catalogue<br/>120 restaurants · 3000 dishes]
     end
     LLM[OpenAI-compatible LLM<br/>Groq llama-3.3-70b, optional]

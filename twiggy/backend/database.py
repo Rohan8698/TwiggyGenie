@@ -1,25 +1,57 @@
-"""SQLite persistence for users, carts, orders, and order confirmations."""
+"""SQLite-local and PostgreSQL-hosted persistence for Twiggy Genie."""
 from __future__ import annotations
 
 import json
 import secrets
 import sqlite3
-import threading
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Any, Iterator, Optional
 
 from . import config
 from .models import CONFIRMATION_TTL_SECONDS, new_confirmation_id, new_order_id, utcnow
 
-_local = threading.local()
+class _Connection:
+    """Small DB-API compatibility layer for the app's shared SQL.
+
+    Application queries use SQLite's ``?`` parameter style. Psycopg uses
+    ``%s``; the SQL in this module contains no literal question marks, so the
+    conversion is safe for these statements.
+    """
+
+    def __init__(self, connection: Any, dialect: str):
+        self._connection = connection
+        self._dialect = dialect
+
+    def execute(self, query: str, params: tuple = ()):
+        if self._dialect == "postgres":
+            query = query.replace("?", "%s")
+        return self._connection.execute(query, params)
+
+    def commit(self) -> None:
+        self._connection.commit()
+
+    def rollback(self) -> None:
+        self._connection.rollback()
+
+    def close(self) -> None:
+        self._connection.close()
 
 
 @contextmanager
-def get_db() -> Iterator[sqlite3.Connection]:
+def get_db() -> Iterator[_Connection]:
     """One connection per call. Short-lived; safe to nest (each nested call
-    gets its own connection)."""
-    conn = sqlite3.connect(config.DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
+    gets its own connection). ``DATABASE_URL`` selects hosted PostgreSQL;
+    otherwise the local SQLite database is used."""
+    if config.DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        raw_conn = psycopg.connect(config.DATABASE_URL, row_factory=dict_row)
+        conn = _Connection(raw_conn, "postgres")
+    else:
+        raw_conn = sqlite3.connect(config.DB_PATH, check_same_thread=False)
+        raw_conn.row_factory = sqlite3.Row
+        conn = _Connection(raw_conn, "sqlite")
     try:
         yield conn
         conn.commit()
@@ -31,9 +63,12 @@ def get_db() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
-    conn = sqlite3.connect(config.DB_PATH)
-    conn.executescript(
-        """
+    if not config.DATABASE_URL:
+        from pathlib import Path
+
+        Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+
+    schema = """
         CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY,
             email TEXT UNIQUE NOT NULL,
@@ -57,32 +92,33 @@ def init_db() -> None:
             delivery_fee INTEGER NOT NULL,
             total INTEGER NOT NULL,
             state TEXT NOT NULL,
-            placed_at REAL NOT NULL,
+            placed_at DOUBLE PRECISION NOT NULL,
             eta_minutes INTEGER NOT NULL,
             address TEXT NOT NULL DEFAULT '',
             events TEXT NOT NULL DEFAULT '[]',
-            updated_at REAL NOT NULL
+            updated_at DOUBLE PRECISION NOT NULL
         );
         CREATE TABLE IF NOT EXISTS confirmations (
             id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
             payload TEXT NOT NULL,
-            created_at REAL NOT NULL,
-            expires_at REAL NOT NULL,
+            created_at DOUBLE PRECISION NOT NULL,
+            expires_at DOUBLE PRECISION NOT NULL,
             used INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS auth_tokens (
             token TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
-            created_at REAL NOT NULL
+            created_at DOUBLE PRECISION NOT NULL
         );
         """
-    )
-    conn.commit()
-    conn.close()
+    with get_db() as conn:
+        for statement in schema.split(";"):
+            if statement.strip():
+                conn.execute(statement)
 
 
-def _row_to_user(row: sqlite3.Row) -> dict:
+def _row_to_user(row: Any) -> dict:
     d = dict(row)
     d["profile"] = json.loads(d.pop("profile"))
     d.pop("password_hash", None)

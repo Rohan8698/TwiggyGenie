@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-> **Handoff status:** This repository is a working local proof of the Twiggy Genie commerce flow. The deterministic offline planner, REST API, SQLite persistence, web UI, and Streamable HTTP MCP server are implemented and runnable. Voice, group ordering, weather suggestions, and production cloud deployment are not currently implemented.
+> **Handoff status:** This repository is a working proof of the Twiggy Genie commerce flow. The deterministic offline planner, REST API, local SQLite persistence, web UI, and Streamable HTTP MCP server are implemented. A PostgreSQL path is available for serverless deployment; it still needs a live database and deployment verification. Voice, group ordering, and weather suggestions are not implemented.
 
 An AI agent that plans, confirms, and places food orders through natural language, with guardrails that cannot be talked around. FastAPI backend + MCP server + a single-page web UI.
 
@@ -96,7 +96,8 @@ docker run --rm -p 8000:8000 -v twiggy-data:/app/data twiggy-genie
 | `LLM_BASE_URL` | `https://api.groq.com/openai/v1` | LLM endpoint |
 | `LLM_MODEL` | `llama-3.3-70b-versatile` | LLM model id |
 | `MCP_ISSUER_URL` | `http://127.0.0.1:8000` | Public origin advertised by MCP auth metadata; set to the deployed HTTPS origin |
-| `TWIGGY_DB` | `data/twiggy.db` | SQLite path |
+| `DATABASE_URL` | *(empty)* | PostgreSQL URL. Set for Vercel; blank selects local SQLite |
+| `TWIGGY_DB` | `data/twiggy.db` | Local SQLite path, used when `DATABASE_URL` is blank |
 | `TWIGGY_DATASET` | `dataset/twiggy_genie_v1` | catalogue dir |
 | `TWIGGY_HOST` / `TWIGGY_PORT` | `0.0.0.0` / `8000` | bind address |
 | `CORS_ORIGINS` | `*` | CORS allowlist (comma-separated) |
@@ -167,6 +168,14 @@ curl -s -X POST $BASE/mcp/ -H "Authorization: Bearer $TOKEN" \
 
 **MCP Inspector** (https://modelcontextprotocol.io/inspector): select *Streamable HTTP*, enter `http://127.0.0.1:8000/mcp/`, and add the `Authorization: Bearer <token>` header. You can then browse the tools, call `search_restaurants` → `add_to_cart` → `preview_order` → `place_order`, and watch the confirmation flow live.
 
+## Vercel deployment
+
+The app has a Vercel FastAPI entrypoint in `pyproject.toml`. When importing this repository, set the Vercel project Root Directory to `twiggy`.
+
+Vercel Functions do not provide durable local file storage, so connect a PostgreSQL database from the Vercel Marketplace (for example, Neon) and set `DATABASE_URL` to its pooled connection string. The app uses PostgreSQL when this variable is set and retains SQLite for local development. Do not use `TWIGGY_DB` as Vercel's production database.
+
+Set `MCP_ISSUER_URL` to the deployed HTTPS origin and `CORS_ORIGINS` to the deployed site's origin. `LLM_API_KEY` is optional; the offline planner works without it. After deployment, verify the web app, `GET /api/health`, `POST /api/eval/token`, and the authenticated `/mcp/` endpoint. The PostgreSQL path is not considered live-verified until these checks pass against the deployed database.
+
 ## Evals (M6)
 
 Run the local verification suites from `twiggy/`:
@@ -189,7 +198,7 @@ Real results from the current code (40 intents, run against the offline planner)
 | Task success | **40 / 40 (100%)** — target ≥ 25/40 met |
 | Constraint violations | **0** (diet, allergen, Jain, spice, budget, double-confirm all clean) |
 | Avg tool calls / intent | **4.03** |
-| Avg latency / intent | **46 ms** in the latest local fresh-DB run; varies with system load |
+| Avg latency / intent | **12 ms** in the latest local fresh-DB run; varies with system load |
 | Estimated cost | **₹ 0.00 / $0.00** for local deterministic/offline runs |
 
 Six requests have no eligible catalogue item in the requested city or under the supplied constraints. The eval counts the agent's clear request for an alternative as a safe resolved outcome, and skips synthetic order confirmations for those cases. The eval intentionally disables external LLM calls so its result stays reproducible and costs $0. The live chat can use the optional OpenAI-compatible LLM when `LLM_API_KEY` is configured; the server-side guardrails still apply.
